@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quantum Loom // 02 — Interactive Quantum Corral & Mirage</title>
+  <style>
+    :root {
+      --bg: #06070a;
+      --panel: #0c0f17;
+      --border: rgba(230, 194, 91, 0.24);
+      --gold: #e6c25b;
+      --teal: #7de2d1;
+      --text: #e4e6eb;
+      --muted: #8a90a2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: row;
+      user-select: none;
+    }
+    .stage {
+      flex: 1;
+      height: 100vh;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+    .hud {
+      width: 310px;
+      height: 100vh;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+      overflow-y: auto;
+    }
+    .title-block h1 {
+      font-size: 15px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+      font-weight: 600;
+      line-height: 1.4;
+    }
+    .title-block p {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 10px;
+      line-height: 1.55;
+    }
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .control {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .control label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+    .control label span { color: var(--gold); font-variant-numeric: tabular-nums; }
+    input[type="range"] {
+      accent-color: var(--gold);
+      cursor: pointer;
+      height: 4px;
+      width: 100%;
+    }
+    .section-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .btn-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+    button {
+      background: rgba(230, 194, 91, 0.08);
+      color: var(--gold);
+      border: 1px solid var(--border);
+      padding: 10px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    button:hover {
+      background: rgba(230, 194, 91, 0.22);
+      border-color: var(--gold);
+    }
+    .footer-note {
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding-top: 14px;
+      line-height: 1.5;
+    }
+    @media (max-width: 820px) {
+      body { flex-direction: column; }
+      .stage { height: 62vh; }
+      .hud { width: 100%; height: 38vh; border-left: none; border-top: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <canvas id="corral"></canvas>
+  </div>
+
+  <aside class="hud">
+    <div class="title-block">
+      <h1>Quantum Loom // 02<br>Quantum Corral</h1>
+      <p>Drag pinned atoms to weave standing waves in real time. Click empty space to drop an atom; double-click an atom to lift it.</p>
+    </div>
+
+    <div class="controls">
+      <div class="control">
+        <label>Fermi Wave (k_F) <span id="val-k">2.15</span></label>
+        <input id="slider-k" type="range" min="1.1" max="3.4" step="0.03" value="2.15" />
+      </div>
+      <div class="control">
+        <label>Scattering <span id="val-s">0.85</span></label>
+        <input id="slider-s" type="range" min="0.2" max="1.2" step="0.05" value="0.85" />
+      </div>
+      <div>
+        <div class="section-label">Lattice Geometries</div>
+        <div class="btn-group">
+          <button id="preset-circle">Circle (36)</button>
+          <button id="preset-mirage">Mirage Ellipse</button>
+          <button id="preset-pent">Pentagram Net</button>
+          <button id="preset-clear">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      Cu(111) Shockley surface state • Multiple s-wave cylindrical scattering solver
+    </div>
+  </aside>
+
+  <script>
+    const canvas = document.getElementById('corral');
+    const ctx = canvas.getContext('2d');
+
+    // Physics domain: [-11, 11] nanometers
+    const EXTENT = 11.0;
+    let atoms = []; // [{x, y, isFocal}]
+    let foci = [];  // [{x, y, label}]
+    let draggingIdx = -1;
+
+    const sliderK = document.getElementById('slider-k');
+    const sliderS = document.getElementById('slider-s');
+    const valK = document.getElementById('val-k');
+    const valS = document.getElementById('val-s');
+
+    // Precompute mineral color LUT (256 entries)
+    const lut = new Uint8ClampedArray(256 * 3);
+    (function buildLUT() {
+      const stops = [
+        [0.00, [6, 7, 10]],       // Deep obsidian
+        [0.22, [21, 24, 41]],     // Midnight slate
+        [0.45, [56, 41, 92]],     // Amethyst node
+        [0.68, [140, 90, 60]],    // Warm copper
+        [0.88, [230, 194, 91]],   // Luminous gold
+        [1.00, [255, 247, 219]]   // White-gold crest
+      ];
+      for (let i = 0; i < 256; i++) {
+        const t = i / 255;
+        let s0 = stops[0], s1 = stops[stops.length - 1];
+        for (let j = 0; j < stops.length - 1; j++) {
+          if (t >= stops[j][0] && t <= stops[j + 1][0]) {
+            s0 = stops[j];
+            s1 = stops[j + 1];
+            break;
+          }
+        }
+        const f = (t - s0[0]) / (s1[0] - s0[0] || 1);
+        lut[i * 3]     = Math.round(s0[1][0] + f * (s1[1][0] - s0[1][0]));
+        lut[i * 3 + 1] = Math.round(s0[1][1] + f * (s1[1][1] - s0[1][1]));
+        lut[i * 3 + 2] = Math.round(s0[1][2] + f * (s1[1][2] - s0[1][2]));
+      }
+    })();
+
+    // Complex Gaussian elimination for M * w = b
+    function solveComplexLinearSystem(N, Mre, Mim) {
+      const bre = new Float64Array(N).fill(1);
+      const bim = new Float64Array(N).fill(0);
+
+      for (let i = 0; i < N; i++) {
+        // Partial pivoting
+        let maxRow = i;
+        let maxVal = Mre[i * N + i] ** 2 + Mim[i * N + i] ** 2;
+        for (let k = i + 1; k < N; k++) {
+          const val = Mre[k * N + i] ** 2 + Mim[k * N + i] ** 2;
+          if (val > maxVal) { maxVal = val; maxRow = k; }
+        }
+        if (maxRow !== i) {
+          for (let j = i; j < N; j++) {
+            [Mre[i * N + j], Mre[maxRow * N + j]] = [Mre[maxRow * N + j], Mre[i * N + j]];
+            [Mim[i * N + j], Mim[maxRow * N + j]] = [Mim[maxRow * N + j], Mim[i * N + j]];
+          }
+          [bre[i], bre[maxRow]] = [bre[maxRow], bre[i]];
+          [bim[i], bim[maxRow]] = [bim[maxRow], bim[i]];
+        }
+
+        const pivRe = Mre[i * N + i];
+        const pivIm = Mim[i * N + i];
+        const denom = pivRe * pivRe + pivIm * pivIm + 1e-12;
+
+        for (let k = i + 1; k < N; k++) {
+          const a = Mre[k * N + i], b = Mim[k * N + i];
+          const fre = (a * pivRe + b * pivIm) / denom;
+          const fim = (b * pivRe - a * pivIm) / denom;
+
+          for (let j = i; j < N; j++) {
+            const c = Mre[i * N + j], d = Mim[i * N + j];
+            Mre[k * N + j] -= fre * c - fim * d;
+            Mim[k * N + j] -= fre * d + fim * c;
+          }
+          bre[k] -= fre * bre[i] - fim * bim[i];
+          bim[k] -= fre * bim[i] + fim * bre[i];
+        }
+      }
+
+      const wre = new Float64Array(N);
+      const wim = new Float64Array(N);
+      for (let i = N - 1; i >= 0; i--) {
+        let sumRe = bre[i], sumIm = bim[i];
+        for (let j = i + 1; j < N; j++) {
+          const c = Mre[i * N + j], d = Mim[i * N + j];
+          sumRe -= c * wre[j] - d * wim[j];
+          sumIm -= c * wim[j] + d * wre[j];
+        }
+        const pivRe = Mre[i * N + i], pivIm = Mim[i * N + i];
+        const denom = pivRe * pivRe + pivIm * pivIm + 1e-12;
+        wre[i] = (sumRe * pivRe + sumIm * pivIm) / denom;
+        wim[i] = (sumIm * pivRe - sumRe * pivIm) / denom;
+      }
+      return { wre, wim };
+    }
+
+    // Offscreen low-res buffer for silky 60fps interaction
+    const GRID = 240;
+    const offscreen = document.createElement('canvas');
+    offscreen.width = GRID;
+    offscreen.height = GRID;
+    const offCtx = offscreen.getContext('2d');
+    const imgData = offCtx.createImageData(GRID, GRID);
+
+    function renderWaveField() {
+      const kF = parseFloat(sliderK.value);
+      const strength = parseFloat(sliderS.value);
+      valK.textContent = kF.toFixed(2);
+      valS.textContent = strength.toFixed(2);
+
+      const N = atoms.length;
+      let wre = null, wim = null;
+
+      if (N > 0) {
+        const Mre = new Float64Array(N * N);
+        const Mim = new Float64Array(N * N);
+        for (let i = 0; i < N; i++) {
+          Mre[i * N + i] = 1.0;
+          for (let j = 0; j < N; j++) {
+            if (i !== j) {
+              const dx = atoms[i].x - atoms[j].x;
+              const dy = atoms[i].y - atoms[j].y;
+              const r = Math.sqrt(dx * dx + dy * dy);
+              const amp = strength / Math.sqrt(r + 0.15);
+              Mre[i * N + j] = amp * Math.cos(kF * r);
+              Mim[i * N + j] = amp * Math.sin(kF * r);
+            }
+          }
+        }
+        ({ wre, wim } = solveComplexLinearSystem(N, Mre, Mim));
+      }
+
+      const data = imgData.data;
+      const step = (2 * EXTENT) / (GRID - 1);
+
+      for (let py = 0; py < GRID; py++) {
+        const y = EXTENT - py * step;
+        for (let px = 0; px < GRID; px++) {
+          const x = -EXTENT + px * step;
+          let psiRe = 1.0;
+          let psiIm = 0.0;
+
+          for (let i = 0; i < N; i++) {
+            const dx = x - atoms[i].x;
+            const dy = y - atoms[i].y;
+            const r = Math.sqrt(dx * dx + dy * dy) + 0.14;
+            const amp = strength / Math.sqrt(r);
+            const phase = kF * r;
+            const cosP = Math.cos(phase);
+            const sinP = Math.sin(phase);
+
+            // (wre + i*wim) * amp * (cosP + i*sinP)
+            const sRe = amp * (wre[i] * cosP - wim[i] * sinP);
+            const sIm = amp * (wre[i] * sinP + wim[i] * cosP);
+            psiRe += sRe;
+            psiIm += sIm;
+          }
+
+          const ldos = psiRe * psiRe + psiIm * psiIm;
+          // Smooth tone compression
+          const norm = Math.tanh(ldos * 0.42);
+          const idx = Math.min(255, Math.max(0, Math.floor(norm * 255))) * 3;
+
+          const pIdx = (py * GRID + px) * 4;
+          data[pIdx]     = lut[idx];
+          data[pIdx + 1] = lut[idx + 1];
+          data[pIdx + 2] = lut[idx + 2];
+          data[pIdx + 3] = 255;
+        }
+      }
+      offCtx.putImageData(imgData, 0, 0);
+    }
+
+    const stage = document.getElementById('stage');
+
+    function getViewportTransform() {
+      const rect = stage.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      const size = Math.min(w, h) * 0.90;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      return { w, h, size, cx, cy };
+    }
+
+    function simToScreen(sx, sy) {
+      const { size, cx, cy } = getViewportTransform();
+      return {
+        x: cx + (sx / EXTENT) * (size * 0.5),
+        y: cy - (sy / EXTENT) * (size * 0.5)
+      };
+    }
+
+    function screenToSim(px, py) {
+      const { size, cx, cy } = getViewportTransform();
+      return {
+        x: ((px - cx) / (size * 0.5)) * EXTENT,
+        y: -((py - cy) / (size * 0.5)) * EXTENT
+      };
+    }
+
+    function draw() {
+      const { w, h, size, cx, cy } = getViewportTransform();
+      ctx.fillStyle = '#06070a';
+      ctx.fillRect(0, 0, w, h);
+
+      // Draw smooth upscaled wave field
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(offscreen, cx - size * 0.5, cy - size * 0.5, size, size);
+
+      // Subtle mineral frame
+      ctx.strokeStyle = 'rgba(230, 194, 91, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx - size * 0.5, cy - size * 0.5, size, size);
+
+      // Draw Foci indicators if Mirage preset is active
+      foci.forEach(f => {
+        const pos = simToScreen(f.x, f.y);
+        ctx.save();
+        ctx.strokeStyle = '#7de2d1';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, 13, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#7de2d1';
+        ctx.font = '11px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(f.label, pos.x, pos.y + 26);
+        ctx.restore();
+      });
+
+      // Draw pinned atoms
+      atoms.forEach((atom, i) => {
+        const pos = simToScreen(atom.x, atom.y);
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, i === draggingIdx ? 6.5 : 4.8, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff7db';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#e6c25b';
+        ctx.stroke();
+      });
+    }
+
+    function updateAll() {
+      renderWaveField();
+      draw();
+    }
+
+    // Presets
+    function loadCircle() {
+      foci = [];
+      atoms = [];
+      const count = 36;
+      const r = 7.1;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        atoms.push({ x: r * Math.cos(a), y: r * Math.sin(a) });
+      }
+      sliderK.value = 2.15;
+      updateAll();
+    }
+
+    function loadMirage() {
+      atoms = [];
+      const a = 8.2, e = 0.55;
+      const b = a * Math.sqrt(1 - e * e);
+      const c = a * e;
+      const count = 34;
+      for (let i = 0; i < count; i++) {
+        const t = (i / count) * Math.PI * 2;
+        atoms.push({ x: a * Math.cos(t), y: b * Math.sin(t) });
+      }
+      // Real atom at Focus 1 (-c, 0); Focus 2 (+c, 0) stays empty!
+      atoms.push({ x: -c, y: 0 });
+      foci = [
+        { x: -c, y: 0, label: 'F1 (REAL)' },
+        { x:  c, y: 0, label: 'F2 (MIRAGE)' }
+      ];
+      sliderK.value = 2.18;
+      updateAll();
+    }
+
+    function loadPentagram() {
+      foci = [];
+      atoms = [];
+      const points = 5;
+      const rOuter = 8.2, rInner = 3.6;
+      const vertices = [];
+      for (let i = 0; i < points * 2; i++) {
+        const r = i % 2 === 0 ? rOuter : rInner;
+        const a = (i * Math.PI) / points - Math.PI / 2;
+        vertices.push({ x: r * Math.cos(a), y: r * Math.sin(a) });
+      }
+      for (let i = 0; i < vertices.length; i++) {
+        const v0 = vertices[i];
+        const v1 = vertices[(i + 1) % vertices.length];
+        for (let s = 0; s < 3; s++) {
+          const t = s / 3;
+          atoms.push({ x: v0.x + t * (v1.x - v0.x), y: v0.y + t * (v1.y - v0.y) });
+        }
+      }
+      sliderK.value = 2.05;
+      updateAll();
+    }
+
+    // Mouse / Touch Interaction
+    function findAtomAt(px, py) {
+      for (let i = atoms.length - 1; i >= 0; i--) {
+        const pos = simToScreen(atoms[i].x, atoms[i].y);
+        if (Math.hypot(pos.x - px, pos.y - py) < 12) return i;
+      }
+      return -1;
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const idx = findAtomAt(e.clientX, e.clientY);
+      if (idx !== -1) {
+        draggingIdx = idx;
+      } else {
+        const sim = screenToSim(e.clientX, e.clientY);
+        if (Math.abs(sim.x) <= EXTENT && Math.abs(sim.y) <= EXTENT) {
+          atoms.push({ x: sim.x, y: sim.y });
+          draggingIdx = atoms.length - 1;
+          updateAll();
+        }
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (draggingIdx !== -1) {
+        const sim = screenToSim(e.clientX, e.clientY);
+        atoms[draggingIdx].x = Math.max(-EXTENT, Math.min(EXTENT, sim.x));
+        atoms[draggingIdx].y = Math.max(-EXTENT, Math.min(EXTENT, sim.y));
+        updateAll();
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      draggingIdx = -1;
+      draw();
+    });
+
+    canvas.addEventListener('dblclick', (e) => {
+      const idx = findAtomAt(e.clientX, e.clientY);
+      if (idx !== -1) {
+        atoms.splice(idx, 1);
+        updateAll();
+      }
+    });
+
+    function resize() {
+      const rect = stage.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    sliderK.addEventListener('input', updateAll);
+    sliderS.addEventListener('input', updateAll);
+    document.getElementById('preset-circle').addEventListener('click', loadCircle);
+    document.getElementById('preset-mirage').addEventListener('click', loadMirage);
+    document.getElementById('preset-pent').addEventListener('click', loadPentagram);
+    document.getElementById('preset-clear').addEventListener('click', () => {
+      atoms = [];
+      foci = [];
+      updateAll();
+    });
+    window.addEventListener('resize', resize);
+
+    // Ignite the interactive corral
+    resize();
+    loadMirage();
+  </script>
+</body>
+</html>
