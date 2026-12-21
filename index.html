@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quantum Loom // 01 — Wave Tunneling &amp; Phase Oscillator</title>
+  <style>
+    :root {
+      --bg: #050508;
+      --panel: #0b0c12;
+      --panel-inset: rgba(255, 255, 255, 0.028);
+      --border: rgba(230, 194, 91, 0.22);
+      --border-soft: rgba(230, 194, 91, 0.12);
+      --gold: #e6c25b;
+      --orange: #e85d2a;
+      --cyan: #4deeea;
+      --purple: #8c34d1;
+      --text: #e4e6eb;
+      --muted: #8a90a2;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    body {
+      display: flex;
+      flex-direction: row;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* ── Stage ───────────────────────────────────────────────────────────── */
+    .stage {
+      flex: 1;
+      min-width: 0;
+      height: 100vh;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 48%, #0d0d17 0%, #050508 74%);
+    }
+
+    #sim {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    #sim.cursor-ns {
+      cursor: ns-resize;
+    }
+
+    #sim.cursor-grab {
+      cursor: grab;
+    }
+
+    #sim.cursor-grabbing {
+      cursor: grabbing;
+    }
+
+    /* Suite Navigation Pill */
+    .loom-nav {
+      position: absolute;
+      top: 16px;
+      left: 18px;
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 9px;
+      background: rgba(11, 12, 18, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-soft);
+      z-index: 5;
+    }
+
+    .loom-nav a {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      text-decoration: none;
+      color: var(--muted);
+      padding: 5px 9px;
+      border-radius: 6px;
+      transition: color 0.16s ease, background 0.16s ease;
+    }
+
+    .loom-nav a:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .loom-nav a.active {
+      color: var(--gold);
+      background: rgba(230, 194, 91, 0.14);
+      border: 1px solid rgba(230, 194, 91, 0.28);
+    }
+
+    .stage-hint {
+      position: absolute;
+      left: 18px;
+      bottom: 16px;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      color: rgba(138, 144, 162, 0.72);
+      pointer-events: none;
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .stage-hint kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      color: var(--gold);
+      background: rgba(230, 194, 91, 0.08);
+      border: 1px solid rgba(230, 194, 91, 0.22);
+      border-radius: 4px;
+      padding: 1px 5px;
+      margin-right: 4px;
+    }
+
+    /* ── HUD Sidebar ─────────────────────────────────────────────────────── */
+    .hud {
+      width: 332px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 24px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      overflow-y: auto;
+    }
+
+    .hud-top {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .title-block h1 {
+      font-size: 14.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+      font-weight: 600;
+      line-height: 1.45;
+    }
+
+    .title-block p {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+      line-height: 1.55;
+    }
+
+    .section-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-bottom: 7px;
+    }
+
+    .mode-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .control {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .control label output {
+      color: var(--gold);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      accent-color: var(--gold);
+      cursor: pointer;
+      height: 4px;
+      width: 100%;
+    }
+
+    /* ── Telemetry Card ──────────────────────────────────────────────────── */
+    .telemetry-card {
+      background: var(--panel-inset);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .flux-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .flux-bar {
+      width: 100%;
+      height: 8px;
+      border-radius: 99px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.06);
+      display: flex;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .flux-seg-r {
+      background: linear-gradient(90deg, #6b35a8, #4deeea);
+      transition: width 0.08s linear;
+    }
+
+    .flux-seg-in {
+      background: #e6c25b;
+      transition: width 0.08s linear;
+    }
+
+    .flux-seg-t {
+      background: linear-gradient(90deg, #e85d2a, #f5b95b);
+      transition: width 0.08s linear;
+    }
+
+    .readout {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .readout-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      color: var(--muted);
+      gap: 8px;
+    }
+
+    .readout-row strong {
+      color: var(--gold);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    .readout-row strong.cyan {
+      color: var(--cyan);
+    }
+
+    .readout-row strong.orange {
+      color: var(--orange);
+    }
+
+    /* ── Buttons ─────────────────────────────────────────────────────────── */
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    button {
+      background: rgba(230, 194, 91, 0.13);
+      color: var(--gold);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.08s ease;
+      width: 100%;
+    }
+
+    button:hover {
+      background: rgba(230, 194, 91, 0.25);
+      border-color: var(--gold);
+    }
+
+    button:active {
+      transform: scale(0.985);
+    }
+
+    button:focus-visible,
+    input[type="range"]:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+
+    .sub-actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--muted);
+      border-color: rgba(255, 255, 255, 0.1);
+      padding: 7px 6px;
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(77, 238, 234, 0.1);
+      border-color: rgba(77, 238, 234, 0.35);
+      color: var(--text);
+    }
+
+    .btn-secondary[aria-pressed="true"] {
+      background: rgba(230, 194, 91, 0.15);
+      border-color: rgba(230, 194, 91, 0.48);
+      color: var(--gold);
+    }
+
+    .btn-secondary.cyan-active[aria-pressed="true"] {
+      background: rgba(77, 238, 234, 0.14);
+      border-color: rgba(77, 238, 234, 0.48);
+      color: var(--cyan);
+    }
+
+    .footer-note {
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding-top: 12px;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 820px) {
+      body {
+        flex-direction: column;
+      }
+      .stage {
+        height: 56vh;
+        flex: none;
+      }
+      .hud {
+        width: 100%;
+        height: 44vh;
+        border-left: none;
+        border-top: 1px solid var(--border);
+        padding: 16px;
+      }
+      .stage-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage" id="stage">
+    <nav class="loom-nav" aria-label="Quantum Loom Modules">
+      <a href="index.html" class="active" aria-current="page">01 Tunnel</a>
+      <a href="corral.html">02 Corral</a>
+      <a href="plasmon_tip.html">03 Cavity</a>
+    </nav>
+
+    <canvas
+      id="sim"
+      role="img"
+      aria-label="Real-time 1D Schrödinger wave packet tunneling through a potential barrier with phase-colored real and imaginary ribbons"
+    ></canvas>
+
+    <div class="stage-hint" aria-hidden="true">
+      <span><kbd>Click</kbd>Launch Packet Here</span>
+      <span><kbd>Drag Barrier</kbd>Height &amp; Position</span>
+      <span><kbd>Space</kbd>Relaunch</span>
+      <span><kbd>S</kbd>Slow-Mo</span>
+    </div>
+  </main>
+
+  <aside class="hud" aria-label="Wave Tunneling Controls and Telemetry">
+    <div class="hud-top">
+      <header class="title-block">
+        <h1>Quantum Loom // 01<br />Wave Tunneling</h1>
+        <p>
+          Complex Gaussian packet evolving under the 1D Schrödinger equation
+          (i&part;&psi;/&part;t = &minus;&frac12;&nabla;&sup2;&psi; + V&psi;). Drag the mineral barrier or click the stage to fire a new packet.
+        </p>
+      </header>
+
+      <section aria-label="Barrier Geometry">
+        <div class="section-label">Potential Geometry</div>
+        <div class="mode-group">
+          <button id="mode-single" class="btn-secondary" type="button" aria-pressed="true">Single</button>
+          <button id="mode-double" class="btn-secondary" type="button" aria-pressed="false">Double Well</button>
+          <button id="mode-step" class="btn-secondary" type="button" aria-pressed="false">Step</button>
+        </div>
+      </section>
+
+      <section class="controls" aria-label="Wave and Barrier Parameters">
+        <div class="control">
+          <label for="slider-v">
+            Barrier Height (V<sub>0</sub>)
+            <output id="val-v" for="slider-v">0.80 eV</output>
+          </label>
+          <input id="slider-v" type="range" min="0.05" max="1.40" step="0.02" value="0.80" />
+        </div>
+
+        <div class="control">
+          <label for="slider-w">
+            Barrier Width (L)
+            <output id="val-w" for="slider-w">1.20 nm</output>
+          </label>
+          <input id="slider-w" type="range" min="0.40" max="3.20" step="0.10" value="1.20" />
+        </div>
+
+        <div class="control">
+          <label for="slider-e">
+            Packet Energy (E)
+            <output id="val-e" for="slider-e">0.72 eV</output>
+          </label>
+          <input id="slider-e" type="range" min="0.18" max="1.35" step="0.02" value="0.72" />
+        </div>
+      </section>
+
+      <section class="telemetry-card" aria-label="Probability Flux Telemetry">
+        <div class="flux-header">
+          <span>Reflected R</span>
+          <span>Barrier</span>
+          <span>Transmitted T</span>
+        </div>
+        <div class="flux-bar" aria-hidden="true">
+          <div id="bar-r" class="flux-seg-r" style="width: 100%"></div>
+          <div id="bar-in" class="flux-seg-in" style="width: 0%"></div>
+          <div id="bar-t" class="flux-seg-t" style="width: 0%"></div>
+        </div>
+
+        <div class="readout" aria-live="polite">
+          <div class="readout-row">
+            <span>Energy Ratio (E / V<sub>0</sub>):</span>
+            <strong class="cyan" id="read-ratio">0.90</strong>
+          </div>
+          <div class="readout-row">
+            <span>Reflected (R):</span>
+            <strong class="cyan" id="read-r">100.0%</strong>
+          </div>
+          <div class="readout-row">
+            <span>Transmitted (T):</span>
+            <strong class="orange" id="read-t">0.0%</strong>
+          </div>
+          <div class="readout-row">
+            <span>Coupling Regime:</span>
+            <strong id="read-regime">EVANESCENT TUNNEL</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="actions" aria-label="Playback and Simulation Controls">
+        <button id="relaunch-btn" type="button">Relaunch Wave Packet</button>
+        <div class="sub-actions">
+          <button id="slow-btn" class="btn-secondary cyan-active" type="button" aria-pressed="false">Slow-Mo</button>
+          <button id="walls-btn" class="btn-secondary cyan-active" type="button" aria-pressed="false">Box Walls</button>
+          <button id="pause-btn" class="btn-secondary cyan-active" type="button" aria-pressed="false">Pause</button>
+        </div>
+        <div class="sub-actions" style="grid-template-columns: 1fr 1fr;">
+          <button id="capture-png-btn" class="btn-secondary" type="button">Capture PNG</button>
+          <button id="capture-gif-btn" class="btn-secondary cyan-active" type="button">5s GIF</button>
+        </div>
+      </section>
+    </div>
+
+    <footer class="footer-note">
+      Visscher staggered leapfrog integrator &bull; Complex absorbing boundaries &amp; real-time phase braiding
+    </footer>
+  </aside>
+
+  <script src="capture.js"></script>
+  <script>
+    (() => {
+      'use strict';
+
+      /* ═══════════════════════════════════════════════════════════════════
+         1. CONFIGURATION & CONSTANTS
+      ═══════════════════════════════════════════════════════════════════ */
+      const CONFIG = {
+        N: 640,                   // Spatial lattice points
+        capWidth: 64,             // Complex absorbing sponge cells per side
+        dt: 0.28,                 // Visscher fixed substep (strictly stable)
+        substepsPerSec: 680,      // Physical integration rate (Hz)
+        energyToLat: 0.16,        // 1.0 eV -> 0.16 lattice energy units
+        nmToCells: 14,            // 1.0 nm -> 14 grid cells
+        maxEnergyScaleEv: 1.45,   // Vertical energy scale ceiling
+        sigmaCells: 26,           // Initial Gaussian packet width
+        minBarrierCenter: 0.34,
+        maxBarrierCenter: 0.78
+      };
+
+      /* ═══════════════════════════════════════════════════════════════════
+         2. DOM REFERENCES
+      ═══════════════════════════════════════════════════════════════════ */
+      const dom = {
+        stage: document.getElementById('stage'),
+        canvas: document.getElementById('sim'),
+        sliderV: document.getElementById('slider-v'),
+        sliderW: document.getElementById('slider-w'),
+        sliderE: document.getElementById('slider-e'),
+        valV: document.getElementById('val-v'),
+        valW: document.getElementById('val-w'),
+        valE: document.getElementById('val-e'),
+        barR: document.getElementById('bar-r'),
+        barIn: document.getElementById('bar-in'),
+        barT: document.getElementById('bar-t'),
+        readRatio: document.getElementById('read-ratio'),
+        readR: document.getElementById('read-r'),
+        readT: document.getElementById('read-t'),
+        readRegime: document.getElementById('read-regime'),
+        relaunchBtn: document.getElementById('relaunch-btn'),
+        slowBtn: document.getElementById('slow-btn'),
+        wallsBtn: document.getElementById('walls-btn'),
+        pauseBtn: document.getElementById('pause-btn'),
+        modeSingle: document.getElementById('mode-single'),
+        modeDouble: document.getElementById('mode-double'),
+        modeStep: document.getElementById('mode-step')
+      };
+
+      const ctx = dom.canvas.getContext('2d');
+
+      /* ═══════════════════════════════════════════════════════════════════
+         3. SIMULATION STATE & ARRAYS
+      ═══════════════════════════════════════════════════════════════════ */
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const N = CONFIG.N;
+
+      const re = new Float64Array(N);
+      const im = new Float64Array(N);
+      const V = new Float64Array(N);
+      const capMask = new Float64Array(N);
+
+      // Precompute smooth cubic Complex Absorbing Potential mask at edges
+      for (let i = 0; i < N; i++) {
+        let damp = 0;
+        if (i < CONFIG.capWidth) {
+          const u = (CONFIG.capWidth - i) / CONFIG.capWidth;
+          damp = 0.09 * u * u * u;
+        } else if (i >= N - CONFIG.capWidth) {
+          const u = (i - (N - 1 - CONFIG.capWidth)) / CONFIG.capWidth;
+          damp = 0.09 * u * u * u;
+        }
+        capMask[i] = Math.exp(-damp * CONFIG.dt);
+      }
+
+      // Precompute 256-entry phase color LUT: antique gold -> amethyst -> electric cyan -> warm amber
+      const PHASE_LUT = new Array(256);
+      for (let i = 0; i < 256; i++) {
+        const t = i / 256;
+        const r = Math.round(168 + 82 * Math.cos(2 * Math.PI * (t - 0.06)));
+        const g = Math.round(142 + 78 * Math.cos(2 * Math.PI * (t - 0.36)));
+        const b = Math.round(166 + 86 * Math.cos(2 * Math.PI * (t - 0.66)));
+        PHASE_LUT[i] = [r, g, b];
+      }
+
+      const state = {
+        width: 900,
+        height: 600,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+
+        mode: 'single',            // 'single' | 'double' | 'step'
+        barrierEv: parseFloat(dom.sliderV.value),
+        widthNm: parseFloat(dom.sliderW.value),
+        energyEv: parseFloat(dom.sliderE.value),
+        barrierCenterFrac: 0.56,   // Horizontal center of barrier (fraction of grid)
+
+        paused: false,
+        slowMo: reducedMotion,
+        boxWalls: false,           // false = absorbing open space, true = reflective cavity
+        substepAccumulator: 0,
+        simTime: 0,
+
+        // Exact probability accounting across absorbing edges
+        absorbedLeft: 0,
+        absorbedRight: 0,
+        barrierStartIdx: 0,
+        barrierEndIdx: 0,
+
+        // Direct canvas drag state
+        dragMode: null,            // 'barrier-move' | 'barrier-height' | null
+        activePointerId: null,
+
+        lastHudStamp: ''
+      };
+
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+      /* ═══════════════════════════════════════════════════════════════════
+         4. POTENTIAL & WAVEFUNCTION SOLVER (1D TDSE VISSCHER)
+      ═══════════════════════════════════════════════════════════════════ */
+      function buildPotential() {
+        const vLat = state.barrierEv * CONFIG.energyToLat;
+        const widthCells = Math.max(4, Math.round(state.widthNm * CONFIG.nmToCells));
+        const center = Math.round(N * state.barrierCenterFrac);
+        const half = Math.floor(widthCells / 2);
+
+        V.fill(0);
+
+        if (state.mode === 'single') {
+          state.barrierStartIdx = clamp(center - half, 4, N - 5);
+          state.barrierEndIdx = clamp(center + half, 5, N - 4);
+
+          for (let i = 0; i < N; i++) {
+            const dist = Math.abs(i - center);
+            if (dist <= half) {
+              V[i] = vLat;
+            } else if (dist === half + 1) {
+              V[i] = vLat * 0.55;
+            }
+          }
+        } else if (state.mode === 'double') {
+          // Two mineral walls enclosing a resonant Fabry-Perot quantum well
+          const wallW = Math.max(4, Math.round(widthCells * 0.55));
+          const gapW = Math.max(18, Math.round(widthCells * 1.45));
+          const leftC = center - Math.round((gapW + wallW) * 0.5);
+          const rightC = center + Math.round((gapW + wallW) * 0.5);
+          const wHalf = Math.floor(wallW / 2);
+
+          state.barrierStartIdx = clamp(leftC - wHalf, 4, N - 5);
+          state.barrierEndIdx = clamp(rightC + wHalf, 5, N - 4);
+
+          for (let i = 0; i < N; i++) {
+            const dL = Math.abs(i - leftC);
+            const dR = Math.abs(i - rightC);
+            if (dL <= wHalf || dR <= wHalf) {
+              V[i] = vLat;
+            } else if (dL === wHalf + 1 || dR === wHalf + 1) {
+              V[i] = vLat * 0.55;
+            }
+          }
+        } else {
+          // Potential Step: rises smoothly at center and extends rightward
+          state.barrierStartIdx = clamp(center, 4, N - 5);
+          state.barrierEndIdx = clamp(center + 4, 5, N - 4);
+
+          for (let i = 0; i < N; i++) {
+            if (i > center) {
+              V[i] = vLat;
+            } else if (i === center) {
+              V[i] = vLat * 0.5;
+            }
+          }
+        }
+
+        state.lastHudStamp = '';
+      }
+
+      function initWavePacket(launchFrac = 0.25) {
+        // Exact discrete dispersion: E_lat = 1 - cos(k_lat)
+        const eLat = clamp(state.energyEv * CONFIG.energyToLat, 0.015, 0.45);
+        const kLat = Math.acos(1 - eLat);
+
+        // Keep launch point clear of CAP zone and barrier
+        const safeMin = (CONFIG.capWidth + 28) / N;
+        const safeMax = (N - CONFIG.capWidth - 28) / N;
+        const x0 = clamp(launchFrac, safeMin, safeMax) * N;
+        const direction = x0 > state.barrierEndIdx + 10 ? -1 : 1;
+        const sigma = CONFIG.sigmaCells;
+
+        let normSq = 0;
+        for (let i = 0; i < N; i++) {
+          const dx = i - x0;
+          const env = Math.exp(-(dx * dx) / (2 * sigma * sigma));
+          re[i] = env * Math.cos(direction * kLat * dx);
+          im[i] = env * Math.sin(direction * kLat * dx);
+          normSq += re[i] * re[i] + im[i] * im[i];
+        }
+
+        const invNorm = 1 / Math.sqrt(normSq);
+        for (let i = 0; i < N; i++) {
+          re[i] *= invNorm;
+          im[i] *= invNorm;
+        }
+
+        // Half-step stagger for Visscher symplectic stability
+        stepImaginary(CONFIG.dt * 0.5);
+
+        state.absorbedLeft = 0;
+        state.absorbedRight = 0;
+        state.simTime = 0;
+        state.lastHudStamp = '';
+      }
+
+      function stepReal(delta) {
+        for (let i = 1; i < N - 1; i++) {
+          const lapIm = im[i + 1] - 2 * im[i] + im[i - 1];
+          re[i] += delta * (-0.5 * lapIm + V[i] * im[i]);
+        }
+        re[0] = 0;
+        re[N - 1] = 0;
+      }
+
+      function stepImaginary(delta) {
+        for (let i = 1; i < N - 1; i++) {
+          const lapRe = re[i + 1] - 2 * re[i] + re[i - 1];
+          im[i] -= delta * (-0.5 * lapRe + V[i] * re[i]);
+        }
+        im[0] = 0;
+        im[N - 1] = 0;
+      }
+
+      function applyAbsorbingBoundaries() {
+        const cap = CONFIG.capWidth;
+        for (let i = 1; i < cap; i++) {
+          const m = capMask[i];
+          const pBefore = re[i] * re[i] + im[i] * im[i];
+          re[i] *= m;
+          im[i] *= m;
+          state.absorbedLeft += pBefore * (1 - m * m);
+        }
+        for (let i = N - cap; i < N - 1; i++) {
+          const m = capMask[i];
+          const pBefore = re[i] * re[i] + im[i] * im[i];
+          re[i] *= m;
+          im[i] *= m;
+          state.absorbedRight += pBefore * (1 - m * m);
+        }
+      }
+
+      function stepPhysics(dtSec) {
+        const speed = state.slowMo ? 0.28 : 1.0;
+        state.substepAccumulator += dtSec * CONFIG.substepsPerSec * speed;
+        const steps = Math.min(36, Math.floor(state.substepAccumulator));
+        state.substepAccumulator -= steps;
+
+        for (let s = 0; s < steps; s++) {
+          stepReal(CONFIG.dt);
+          stepImaginary(CONFIG.dt);
+          if (!state.boxWalls) {
+            applyAbsorbingBoundaries();
+          }
+        }
+        state.simTime += steps * CONFIG.dt;
+      }
+
+      function computeProbabilities() {
+        let pLeft = state.absorbedLeft;
+        let pIn = 0;
+        let pRight = state.absorbedRight;
+
+        const bStart = state.barrierStartIdx;
+        const bEnd = state.barrierEndIdx;
+
+        for (let i = 1; i < N - 1; i++) {
+          const p = re[i] * re[i] + im[i] * im[i];
+          if (i < bStart) pLeft += p;
+          else if (i <= bEnd) pIn += p;
+          else pRight += p;
+        }
+
+        const total = Math.max(1e-9, pLeft + pIn + pRight);
+        return {
+          rPct: (pLeft / total) * 100,
+          inPct: (pIn / total) * 100,
+          tPct: (pRight / total) * 100
+        };
+      }
+
+      /* ═══════════════════════════════════════════════════════════════════
+         5. STAGE GEOMETRY & VISUAL RENDERING
+      ═══════════════════════════════════════════════════════════════════ */
+      function getStageMetrics() {
+        const w = state.width;
+        const h = state.height;
+        const baseY = h * 0.62;               // Zero-potential horizon line
+        const energyPx = h * 0.36;            // Full vertical span for maxEnergyScaleEv
+        const waveScale = h * 1.48;           // Amplitude scaling for normalized psi
+        const probScale = h * 9.5;            // Density scaling for |psi|^2 aura
+        return { w, h, baseY, energyPx, waveScale, probScale };
+      }
+
+      function energyEvToY(ev, m) {
+        return m.baseY - (ev / CONFIG.maxEnergyScaleEv) * m.energyPx;
+      }
+
+      function phaseColor(phase, alpha) {
+        const idx = Math.floor((((phase + Math.PI) / (2 * Math.PI)) % 1 + 1) % 1 * 256) & 255;
+        const [r, g, b] = PHASE_LUT[idx];
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      // Layer 1: Subtle retro oscilloscope graticule & energy axis
+      function drawGraticule(m) {
+        const { w, h, baseY } = m;
+        ctx.save();
+
+        // Subtle vertical divisions
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.lineWidth = 1;
+        const cols = 12;
+        for (let c = 1; c < cols; c++) {
+          const x = (c / cols) * w;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, h);
+          ctx.stroke();
+        }
+
+        // Subtle horizontal energy graduations (0.4, 0.8, 1.2 eV)
+        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.fillStyle = 'rgba(138, 144, 162, 0.42)';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        for (const ev of [0.4, 0.8, 1.2]) {
+          const y = energyEvToY(ev, m);
+          ctx.strokeStyle = 'rgba(230, 194, 91, 0.045)';
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+          ctx.fillText(`${ev.toFixed(1)} eV`, w - 14, y - 8);
+        }
+
+        // Horizon axis (V = 0)
+        ctx.strokeStyle = 'rgba(230, 194, 91, 0.16)';
+        ctx.beginPath();
+        ctx.moveTo(0, baseY);
+        ctx.lineTo(w, baseY);
+        ctx.stroke();
+
+        // Subtle CAP absorbing-zone markers when open boundaries are active
+        if (!state.boxWalls) {
+          const capPx = (CONFIG.capWidth / N) * w;
+          const leftFade = ctx.createLinearGradient(0, 0, capPx, 0);
+          leftFade.addColorStop(0, 'rgba(5, 5, 8, 0.65)');
+          leftFade.addColorStop(1, 'rgba(5, 5, 8, 0)');
+          ctx.fillStyle = leftFade;
+          ctx.fillRect(0, 0, capPx, h);
+
+          const rightFade = ctx.createLinearGradient(w - capPx, 0, w, 0);
+          rightFade.addColorStop(0, 'rgba(5, 5, 8, 0)');
+          rightFade.addColorStop(1, 'rgba(5, 5, 8, 0.65)');
+          ctx.fillStyle = rightFade;
+          ctx.fillRect(w - capPx, 0, capPx, h);
+        } else {
+          // Reflective cavity wall glints
+          ctx.strokeStyle = 'rgba(77, 238, 234, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(2, 0);
+          ctx.lineTo(2, h);
+          ctx.moveTo(w - 2, 0);
+          ctx.lineTo(w - 2, h);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // Layer 2: Translucent mineral potential barrier + internal evanescent luminescence
+      function drawPotential(m) {
+        const { w, baseY } = m;
+        const vMaxLat = state.barrierEv * CONFIG.energyToLat;
+        if (vMaxLat <= 1e-6) return;
+
+        ctx.save();
+
+        // Build closed polygon for V(x) profile
+        ctx.beginPath();
+        ctx.moveTo(0, baseY);
+        for (let i = 0; i < N; i++) {
+          const x = (i / (N - 1)) * w;
+          const ev = V[i] / CONFIG.energyToLat;
+          const y = energyEvToY(ev, m);
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(w, baseY);
+        ctx.closePath();
+
+        const topY = energyEvToY(state.barrierEv, m);
+        const glassGrad = ctx.createLinearGradient(0, topY, 0, baseY);
+        glassGrad.addColorStop(0, 'rgba(230, 194, 91, 0.24)');
+        glassGrad.addColorStop(0.55, 'rgba(116, 158, 206, 0.13)');
+        glassGrad.addColorStop(1, 'rgba(72, 42, 118, 0.10)');
+        ctx.fillStyle = glassGrad;
+        ctx.fill();
+
+        // Evanescent luminescence glowing inside the mineral barrier when |psi|^2 penetrates it
+        ctx.save();
+        ctx.clip();
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = state.barrierStartIdx; i <= state.barrierEndIdx; i += 2) {
+          const prob = re[i] * re[i] + im[i] * im[i];
+          if (prob < 0.00012 || V[i] <= 0) continue;
+          const x = (i / (N - 1)) * w;
+          const intensity = clamp(prob * 42, 0, 0.85);
+          const colW = (2 / (N - 1)) * w + 1.5;
+          const evGrad = ctx.createLinearGradient(x, topY, x, baseY);
+          evGrad.addColorStop(0, `rgba(255, 196, 108, ${intensity * 0.45})`);
+          evGrad.addColorStop(0.5, `rgba(232, 93, 42, ${intensity * 0.78})`);
+          evGrad.addColorStop(1, `rgba(128, 34, 152, ${intensity * 0.35})`);
+          ctx.fillStyle = evGrad;
+          ctx.fillRect(x - colW * 0.5, topY, colW, baseY - topY);
+        }
+        ctx.restore();
+
+        // Crisp golden potential rim outline
+        ctx.beginPath();
+        for (let i = 0; i < N; i++) {
+          const x = (i / (N - 1)) * w;
+          const ev = V[i] / CONFIG.energyToLat;
+          const y = energyEvToY(ev, m);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = 'rgba(230, 194, 91, 0.62)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Interactive top-edge drag handle on barrier
+        const bCenterX =
+          state.mode === 'step'
+            ? ((state.barrierStartIdx + 36) / (N - 1)) * w
+            : (((state.barrierStartIdx + state.barrierEndIdx) * 0.5) / (N - 1)) * w;
+
+        ctx.fillStyle = 'rgba(230, 194, 91, 0.9)';
+        ctx.fillRect(bCenterX - 14, topY - 2, 28, 4);
+        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`V₀ = ${state.barrierEv.toFixed(2)} eV`, bCenterX, topY - 12);
+
+        ctx.restore();
+      }
+
+      // Layer 3: Cyan kinetic energy horizon line (E)
+      function drawEnergyHorizon(m) {
+        const y = energyEvToY(state.energyEv, m);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(77, 238, 234, 0.48)';
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(m.w, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = 'rgba(77, 238, 234, 0.88)';
+        ctx.font = '10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`E = ${state.energyEv.toFixed(2)} eV`, 18, y - 7);
+        ctx.restore();
+      }
+
+      // Layer 4: Probability density aura |psi|^2 + braided phase ribbons + helix rungs
+      function drawWavefunction(m) {
+        const { w, baseY, waveScale, probScale } = m;
+
+        // 4A. Luminous probability density envelope |psi|^2 above baseline
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(0, baseY);
+        for (let i = 0; i < N; i += 2) {
+          const x = (i / (N - 1)) * w;
+          const prob = re[i] * re[i] + im[i] * im[i];
+          const y = baseY - Math.min(m.h * 0.48, prob * probScale);
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(w, baseY);
+        ctx.closePath();
+
+        const auraGrad = ctx.createLinearGradient(0, baseY - m.h * 0.36, 0, baseY);
+        auraGrad.addColorStop(0.0, 'rgba(255, 240, 192, 0.32)');
+        auraGrad.addColorStop(0.35, 'rgba(230, 194, 91, 0.22)');
+        auraGrad.addColorStop(0.72, 'rgba(128, 42, 182, 0.14)');
+        auraGrad.addColorStop(1.0, 'rgba(5, 5, 8, 0.0)');
+        ctx.fillStyle = auraGrad;
+        ctx.fill();
+
+        // Crisp envelope crest trace
+        ctx.beginPath();
+        for (let i = 0; i < N; i += 2) {
+          const x = (i / (N - 1)) * w;
+          const prob = re[i] * re[i] + im[i] * im[i];
+          const y = baseY - Math.min(m.h * 0.48, prob * probScale);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = 'rgba(230, 194, 91, 0.42)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.restore();
+
+        // 4B. Delicate woven loom rungs linking Re(psi) and Im(psi)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rungStep = 4;
+        for (let i = rungStep; i < N - rungStep; i += rungStep) {
+          const mag = Math.hypot(re[i], im[i]);
+          if (mag < 0.014) continue;
+          const x = (i / (N - 1)) * w;
+          const yRe = baseY - re[i] * waveScale;
+          const yIm = baseY - im[i] * waveScale;
+          const phase = Math.atan2(im[i], re[i]);
+          ctx.strokeStyle = phaseColor(phase, clamp(mag * 1.4, 0.04, 0.28));
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, yRe);
+          ctx.lineTo(x, yIm);
+          ctx.stroke();
+        }
+
+        // 4C. Braided phase-colored Im(psi) & Re(psi) ribbons (step=2 for 60-120fps)
+        const stride = 2;
+        for (let i = stride; i < N; i += stride) {
+          const mag = Math.hypot(re[i], im[i]);
+          if (mag < 0.004) continue;
+
+          const x0 = ((i - stride) / (N - 1)) * w;
+          const x1 = (i / (N - 1)) * w;
+          const phase = Math.atan2(im[i], re[i]);
+          const alpha = clamp(mag * 7.2 + 0.08, 0.08, 1.0);
+
+          // Imaginary partner strand (shifted phase, finer stroke)
+          ctx.strokeStyle = phaseColor(phase + Math.PI * 0.5, alpha * 0.55);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x0, baseY - im[i - stride] * waveScale);
+          ctx.lineTo(x1, baseY - im[i] * waveScale);
+          ctx.stroke();
+
+          // Real primary silk ribbon
+          ctx.strokeStyle = phaseColor(phase, alpha);
+          ctx.lineWidth = 2.3;
+          ctx.beginPath();
+          ctx.moveTo(x0, baseY - re[i - stride] * waveScale);
+          ctx.lineTo(x1, baseY - re[i] * waveScale);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      /* ═══════════════════════════════════════════════════════════════════
+         6. HUD SYNCHRONIZATION
+      ═══════════════════════════════════════════════════════════════════ */
+      function syncHud(probs) {
+        const ratio = state.barrierEv > 0.001 ? state.energyEv / state.barrierEv : 9.99;
+
+        let regime = 'EVANESCENT TUNNEL';
+        if (state.mode === 'double' && ratio < 1.08) {
+          regime = 'RESONANT CAVITY';
+        } else if (state.mode === 'step') {
+          regime = ratio < 1.0 ? 'TOTAL REFLECTION' : 'IMPEDANCE SHIFT';
+        } else if (ratio >= 1.02) {
+          regime = 'OVER-BARRIER';
+        }
+
+        const stamp = [
+          state.barrierEv.toFixed(2),
+          state.widthNm.toFixed(2),
+          state.energyEv.toFixed(2),
+          probs.rPct.toFixed(1),
+          probs.inPct.toFixed(1),
+          probs.tPct.toFixed(1),
+          regime
+        ].join('|');
+
+        if (stamp === state.lastHudStamp) return;
+        state.lastHudStamp = stamp;
+
+        dom.valV.textContent = `${state.barrierEv.toFixed(2)} eV`;
+        dom.valW.textContent = `${state.widthNm.toFixed(2)} nm`;
+        dom.valE.textContent = `${state.energyEv.toFixed(2)} eV`;
+
+        dom.barR.style.width = `${probs.rPct.toFixed(1)}%`;
+        dom.barIn.style.width = `${probs.inPct.toFixed(1)}%`;
+        dom.barT.style.width = `${probs.tPct.toFixed(1)}%`;
+
+        dom.readRatio.textContent = ratio.toFixed(2);
+        dom.readR.textContent = `${probs.rPct.toFixed(1)}%`;
+        dom.readT.textContent = `${probs.tPct.toFixed(1)}%`;
+        dom.readRegime.textContent = regime;
+      }
+
+      /* ═══════════════════════════════════════════════════════════════════
+         7. MAIN LOOP & RESIZE OBSERVER
+      ═══════════════════════════════════════════════════════════════════ */
+      function resize() {
+        const rect = dom.stage.getBoundingClientRect();
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        state.width = Math.max(1, rect.width);
+        state.height = Math.max(1, rect.height);
+        dom.canvas.width = Math.round(state.width * state.dpr);
+        dom.canvas.height = Math.round(state.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+
+      let lastTime = performance.now();
+
+      function frame(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (!state.paused) {
+          stepPhysics(dt);
+        }
+
+        const m = getStageMetrics();
+        const probs = computeProbabilities();
+        syncHud(probs);
+
+        // Clear obsidian stage
+        ctx.fillStyle = '#050508';
+        ctx.fillRect(0, 0, m.w, m.h);
+
+        drawGraticule(m);
+        drawPotential(m);
+        drawEnergyHorizon(m);
+        drawWavefunction(m);
+
+        requestAnimationFrame(frame);
+      }
+
+      /* ═══════════════════════════════════════════════════════════════════
+         8. INPUT, DIRECT BARRIER MANIPULATION & SHORTCUTS
+      ═══════════════════════════════════════════════════════════════════ */
+      function setMode(mode) {
+        state.mode = mode;
+        dom.modeSingle.setAttribute('aria-pressed', String(mode === 'single'));
+        dom.modeDouble.setAttribute('aria-pressed', String(mode === 'double'));
+        dom.modeStep.setAttribute('aria-pressed', String(mode === 'step'));
+        buildPotential();
+        initWavePacket();
+      }
+
+      function hitTestBarrier(px, py) {
+        const m = getStageMetrics();
+        const x1 = (state.barrierStartIdx / (N - 1)) * m.w;
+        const x2 =
+          state.mode === 'step'
+            ? m.w
+            : (state.barrierEndIdx / (N - 1)) * m.w;
+        const topY = energyEvToY(state.barrierEv, m);
+
+        const withinX = px >= x1 - 12 && px <= x2 + 12;
+        if (withinX && Math.abs(py - topY) <= 16) return 'barrier-height';
+        if (withinX && py >= topY - 10 && py <= m.baseY + 8) return 'barrier-move';
+        return null;
+      }
+
+      dom.canvas.addEventListener('pointerdown', (e) => {
+        const rect = dom.canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+
+        const hit = hitTestBarrier(px, py);
+        if (hit) {
+          state.dragMode = hit;
+          state.activePointerId = e.pointerId;
+          dom.canvas.setPointerCapture(e.pointerId);
+          dom.canvas.classList.add(hit === 'barrier-height' ? 'cursor-ns' : 'cursor-grabbing');
+          return;
+        }
+
+        // Click open stage space -> relaunch packet from clicked horizontal position
+        initWavePacket(px / state.width);
+      });
+
+      dom.canvas.addEventListener('pointermove', (e) => {
+        const rect = dom.canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+
+        if (!state.dragMode) {
+          const hit = hitTestBarrier(px, py);
+          dom.canvas.classList.toggle('cursor-ns', hit === 'barrier-height');
+          dom.canvas.classList.toggle('cursor-grab', hit === 'barrier-move');
+          return;
+        }
+
+        if (e.pointerId !== state.activePointerId) return;
+        const m = getStageMetrics();
+
+        if (state.dragMode === 'barrier-height') {
+          const ev = ((m.baseY - py) / m.energyPx) * CONFIG.maxEnergyScaleEv;
+          state.barrierEv = clamp(Math.round(ev * 50) / 50, 0.05, 1.40);
+          dom.sliderV.value = state.barrierEv.toFixed(2);
+          buildPotential();
+        } else if (state.dragMode === 'barrier-move') {
+          state.barrierCenterFrac = clamp(px / m.w, CONFIG.minBarrierCenter, CONFIG.maxBarrierCenter);
+          // Also gently track vertical drag if pulled significantly
+          buildPotential();
+        }
+      });
+
+      function endDrag(e) {
+        if (!state.dragMode || e.pointerId !== state.activePointerId) return;
+        state.dragMode = null;
+        state.activePointerId = null;
+        dom.canvas.classList.remove('cursor-ns', 'cursor-grabbing');
+      }
+
+      dom.canvas.addEventListener('pointerup', endDrag);
+      dom.canvas.addEventListener('pointercancel', endDrag);
+
+      // Sliders
+      dom.sliderV.addEventListener('input', (e) => {
+        state.barrierEv = parseFloat(e.target.value);
+        buildPotential();
+      });
+
+      dom.sliderW.addEventListener('input', (e) => {
+        state.widthNm = parseFloat(e.target.value);
+        buildPotential();
+      });
+
+      dom.sliderE.addEventListener('input', (e) => {
+        state.energyEv = parseFloat(e.target.value);
+        initWavePacket();
+      });
+
+      // Mode & Action buttons
+      dom.modeSingle.addEventListener('click', () => setMode('single'));
+      dom.modeDouble.addEventListener('click', () => setMode('double'));
+      dom.modeStep.addEventListener('click', () => setMode('step'));
+      dom.relaunchBtn.addEventListener('click', () => initWavePacket());
+
+      dom.slowBtn.addEventListener('click', () => {
+        state.slowMo = !state.slowMo;
+        dom.slowBtn.setAttribute('aria-pressed', String(state.slowMo));
+      });
+
+      dom.wallsBtn.addEventListener('click', () => {
+        state.boxWalls = !state.boxWalls;
+        dom.wallsBtn.setAttribute('aria-pressed', String(state.boxWalls));
+        if (state.boxWalls) {
+          state.absorbedLeft = 0;
+          state.absorbedRight = 0;
+        }
+      });
+
+      dom.pauseBtn.addEventListener('click', () => {
+        state.paused = !state.paused;
+        dom.pauseBtn.setAttribute('aria-pressed', String(state.paused));
+        dom.pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
+      });
+
+      // Keyboard shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.target && e.target.tagName === 'INPUT') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          initWavePacket();
+        } else if (e.key === 's' || e.key === 'S') {
+          dom.slowBtn.click();
+        } else if (e.key === 'p' || e.key === 'P') {
+          dom.pauseBtn.click();
+        } else if (e.key === '1') {
+          setMode('single');
+        } else if (e.key === '2') {
+          setMode('double');
+        } else if (e.key === '3') {
+          setMode('step');
+        } else if (e.key === 'g' || e.key === 'G') {
+          document.getElementById('capture-gif-btn').click();
+        }
+      });
+
+      // PNG & 5s GIF export bindings (via shared capture.js)
+      const capPngBtn = document.getElementById('capture-png-btn');
+      const capGifBtn = document.getElementById('capture-gif-btn');
+      capPngBtn.addEventListener('click', () => {
+        window.QuantumCapture?.png(dom.canvas, `quantum-loom-01-${state.mode}`);
+      });
+      capGifBtn.addEventListener('click', () => {
+        window.QuantumCapture?.gif5s(dom.canvas, capGifBtn, `quantum-loom-01-${state.mode}`);
+      });
+
+      // Initialize reduced-motion slow button state
+      dom.slowBtn.setAttribute('aria-pressed', String(state.slowMo));
+
+      const stageObserver = new ResizeObserver(resize);
+      stageObserver.observe(dom.stage);
+
+      resize();
+      buildPotential();
+      initWavePacket();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

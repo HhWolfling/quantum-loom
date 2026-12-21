@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quantum Loom // 03 — Plasmonic Tip &amp; Picocavity</title>
+  <style>
+    :root {
+      --bg: #050508;
+      --panel: #0b0c12;
+      --panel-inset: rgba(255, 255, 255, 0.028);
+      --border: rgba(230, 194, 91, 0.22);
+      --border-soft: rgba(230, 194, 91, 0.12);
+      --gold: #e6c25b;
+      --orange: #e85d2a;
+      --cyan: #4deeea;
+      --teal: #7de2d1;
+      --purple: #8c34d1;
+      --text: #e4e6eb;
+      --muted: #8a90a2;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    body {
+      display: flex;
+      flex-direction: row;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* ── Stage ───────────────────────────────────────────────────────────── */
+    .stage {
+      flex: 1;
+      min-width: 0;
+      height: 100vh;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 62%, #0e0914 0%, #050508 72%);
+    }
+
+    #picocavity {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #picocavity.is-dragging {
+      cursor: grabbing;
+    }
+
+    /* Unified Suite Navigation Pill */
+    .loom-nav {
+      position: absolute;
+      top: 16px;
+      left: 18px;
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 9px;
+      background: rgba(11, 12, 18, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-soft);
+      z-index: 5;
+    }
+
+    .loom-nav a {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      text-decoration: none;
+      color: var(--muted);
+      padding: 5px 9px;
+      border-radius: 6px;
+      transition: color 0.16s ease, background 0.16s ease;
+    }
+
+    .loom-nav a:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .loom-nav a.active {
+      color: var(--gold);
+      background: rgba(230, 194, 91, 0.14);
+      border: 1px solid rgba(230, 194, 91, 0.28);
+    }
+
+    .stage-hint {
+      position: absolute;
+      left: 18px;
+      bottom: 16px;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      color: rgba(138, 144, 162, 0.72);
+      pointer-events: none;
+      display: flex;
+      gap: 13px;
+      flex-wrap: wrap;
+    }
+
+    .stage-hint kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      color: var(--gold);
+      background: rgba(230, 194, 91, 0.08);
+      border: 1px solid rgba(230, 194, 91, 0.22);
+      border-radius: 4px;
+      padding: 1px 5px;
+      margin-right: 4px;
+    }
+
+    /* ── HUD Sidebar ─────────────────────────────────────────────────────── */
+    .hud {
+      width: 332px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 22px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .hud-top {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .title-block h1 {
+      font-size: 14.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+      font-weight: 600;
+      line-height: 1.45;
+    }
+
+    .title-block p {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 7px;
+      line-height: 1.5;
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .control {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .control label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .control label output {
+      color: var(--gold);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      accent-color: var(--gold);
+      cursor: pointer;
+      height: 4px;
+      width: 100%;
+    }
+
+    /* ── Spectrum & Telemetry Card ───────────────────────────────────────── */
+    .telemetry-card {
+      background: var(--panel-inset);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .spectrum-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .spectrum-legend {
+      display: flex;
+      gap: 7px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 9.5px;
+    }
+
+    .spectrum-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .spectrum-wrap {
+      position: relative;
+      width: 100%;
+      height: 68px;
+      border-radius: 6px;
+      overflow: hidden;
+      background: rgba(5, 5, 10, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      cursor: crosshair;
+    }
+
+    #spectrum {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .readout {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      padding-top: 3px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .readout-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      color: var(--muted);
+      gap: 8px;
+    }
+
+    .readout-row strong {
+      color: var(--orange);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    .readout-row strong.cyan {
+      color: var(--cyan);
+    }
+
+    .readout-row strong.gold {
+      color: var(--gold);
+    }
+
+    .readout-row strong.teal {
+      color: var(--teal);
+    }
+
+    /* ── Action Buttons ──────────────────────────────────────────────────── */
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    button {
+      background: rgba(232, 93, 42, 0.14);
+      color: var(--gold);
+      border: 1px solid var(--border);
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.08s ease;
+      width: 100%;
+    }
+
+    button:hover {
+      background: rgba(232, 93, 42, 0.28);
+      border-color: var(--orange);
+    }
+
+    button:active {
+      transform: scale(0.985);
+    }
+
+    button:focus-visible,
+    input[type="range"]:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+
+    .sub-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .sub-actions-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--muted);
+      border-color: rgba(255, 255, 255, 0.1);
+      padding: 7px 6px;
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(77, 238, 234, 0.1);
+      border-color: rgba(77, 238, 234, 0.35);
+      color: var(--text);
+    }
+
+    .btn-secondary[aria-pressed="true"] {
+      background: rgba(77, 238, 234, 0.14);
+      border-color: rgba(77, 238, 234, 0.48);
+      color: var(--cyan);
+    }
+
+    .btn-gold-tint[aria-pressed="true"] {
+      background: rgba(230, 194, 91, 0.15);
+      border-color: rgba(230, 194, 91, 0.48);
+      color: var(--gold);
+    }
+
+    .footer-note {
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding-top: 10px;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 820px) {
+      body {
+        flex-direction: column;
+      }
+      .stage {
+        height: 56vh;
+        flex: none;
+      }
+      .hud {
+        width: 100%;
+        height: 44vh;
+        border-left: none;
+        border-top: 1px solid var(--border);
+        padding: 16px;
+      }
+      .stage-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage" id="stage">
+    <nav class="loom-nav" aria-label="Quantum Loom Modules">
+      <a href="index.html">01 Tunnel</a>
+      <a href="corral.html">02 Corral</a>
+      <a href="plasmon_tip.html" class="active" aria-current="page">03 Cavity</a>
+    </nav>
+
+    <canvas
+      id="picocavity"
+      role="img"
+      aria-label="Interactive plasmonic gold STM tip above an Au(111) atomic lattice and single-molecule TERS specimen forming a glowing picocavity"
+    ></canvas>
+
+    <div class="stage-hint" aria-hidden="true">
+      <span><kbd>Drag</kbd>Gap &amp; Lateral Scan</span>
+      <span><kbd>Wheel</kbd>Fine Piezo</span>
+      <span><kbd>Space</kbd>fs Pulse</span>
+      <span><kbd>R</kbd>Resonance</span>
+      <span><kbd>C</kbd>Capture PNG</span>
+    </div>
+  </main>
+
+  <aside class="hud" aria-label="Picocavity Controls and Telemetry">
+    <div class="hud-top">
+      <header class="title-block">
+        <h1>Quantum Loom // 03<br />Plasmonic Picocavity</h1>
+        <p>
+          Drag vertically to narrow the atomic gap or scan horizontally across the Au(111) lattice and single-molecule TERS ring.
+        </p>
+      </header>
+
+      <section class="controls" aria-label="Simulation Parameters">
+        <div class="control">
+          <label for="slider-gap">
+            Piezo Gap (d)
+            <output id="val-gap" for="slider-gap">0.80 nm</output>
+          </label>
+          <input id="slider-gap" type="range" min="0.25" max="2.40" step="0.01" value="0.80" />
+        </div>
+
+        <div class="control">
+          <label for="slider-laser">
+            Laser Drive (&hbar;&omega;)
+            <output id="val-laser" for="slider-laser">1.92 eV</output>
+          </label>
+          <input id="slider-laser" type="range" min="0.80" max="3.00" step="0.02" value="1.92" />
+        </div>
+
+        <div class="control">
+          <label for="slider-bias">
+            Bias Voltage (V<sub>b</sub>)
+            <output id="val-bias" for="slider-bias">2.15 V</output>
+          </label>
+          <input id="slider-bias" type="range" min="0.20" max="3.00" step="0.05" value="2.15" />
+        </div>
+      </section>
+
+      <section class="telemetry-card" aria-label="Live Optical Spectrum and Telemetry">
+        <div class="spectrum-header">
+          <span>Optical &amp; Raman Spectrum</span>
+          <div class="spectrum-legend">
+            <span><i class="dot" style="background: var(--orange)"></i>&omega;<sub>gap</sub></span>
+            <span><i class="dot" style="background: var(--cyan)"></i>&hbar;&omega;</span>
+            <span><i class="dot" style="background: var(--teal)"></i>TERS</span>
+          </div>
+        </div>
+
+        <div class="spectrum-wrap" id="spectrum-wrap" title="Click to tune laser energy">
+          <canvas id="spectrum"></canvas>
+        </div>
+
+        <div class="readout" aria-live="polite">
+          <div class="readout-row">
+            <span>Gap Resonance:</span>
+            <strong class="gold" id="read-res">1.92 eV</strong>
+          </div>
+          <div class="readout-row">
+            <span>Field Enhancement:</span>
+            <strong id="read-field">1.4 &times; 10&sup5;</strong>
+          </div>
+          <div class="readout-row">
+            <span>Tunneling Current:</span>
+            <strong class="cyan" id="read-current">1.12 nA</strong>
+          </div>
+          <div class="readout-row">
+            <span>TERS Raman Shift:</span>
+            <strong class="teal" id="read-ters">1610 cm&minus;&sup1;</strong>
+          </div>
+          <div class="readout-row">
+            <span>Emission Regime:</span>
+            <strong id="read-photons">RESONANT STML</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="actions" aria-label="Quick Actions">
+        <button id="pulse-btn" type="button">Trigger Femtosecond Pulse</button>
+
+        <div class="sub-actions">
+          <button id="tune-btn" class="btn-secondary" type="button">Match Resonance</button>
+          <button id="pause-btn" class="btn-secondary" type="button" aria-pressed="false">Pause</button>
+        </div>
+
+        <div class="sub-actions-3">
+          <button id="mol-btn" class="btn-secondary btn-gold-tint" type="button" aria-pressed="true">Molecule</button>
+          <button id="fields-btn" class="btn-secondary" type="button" aria-pressed="true">Dipoles</button>
+          <button id="audio-btn" class="btn-secondary" type="button" aria-pressed="false">Audio Off</button>
+        </div>
+
+        <div class="sub-actions">
+          <button id="capture-btn" class="btn-secondary" type="button">Capture PNG</button>
+          <button id="capture-gif-btn" class="btn-secondary" type="button">5s GIF</button>
+        </div>
+      </section>
+    </div>
+
+    <footer class="footer-note">
+      Adiabatic plasmon nanofocusing, single-molecule TERS Raman &amp; STML on Au(111)
+    </footer>
+  </aside>
+
+  <script src="capture.js"></script>
+  <script>
+    (() => {
+      'use strict';
+
+      /* ═══════════════════════════════════════════════════════════════════
+         1. CONFIGURATION & CONSTANTS
+      ═══════════════════════════════════════════════════════════════════ */
+      const CONFIG = {
+        gapMin: 0.25,
+        gapMax: 2.40,
+        laserMin: 0.80,
+        laserMax: 3.00,
+        biasMin: 0.20,
+        biasMax: 3.00,
+        dampingEv: 0.21,          // Lorentzian plasmon linewidth (HWHM)
+        ramanShiftEv: 0.20,       // ~1610 cm^-1 aromatic C=C breathing mode
+        surfaceSpacing: 44,       // Horizontal Au(111) atom pitch (px)
+        surfaceRowStep: 25,       // Vertical perspective row step (px)
+        tipAtomRadius: 13.5,
+        tipRowStep: 22.5,
+        tipPitchFactor: 1.88,
+        maxTipOffsetPx: 148,
+        pulseTravelSec: 0.30,
+        superscripts: {
+          '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³',
+          '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹'
+        }
+      };
+
+      /* ═══════════════════════════════════════════════════════════════════
+         2. DOM REFERENCES
+      ═══════════════════════════════════════════════════════════════════ */
+      const dom = {
+        stage: document.getElementById('stage'),
+        canvas: document.getElementById('picocavity'),
+        spectrumWrap: document.getElementById('spectrum-wrap'),
+        spectrumCanvas: document.getElementById('spectrum'),
+        sliderGap: document.getElementById('slider-gap'),
+        sliderLaser: document.getElementById('slider-laser'),
+        sliderBias: document.getElementById('slider-bias'),
+        valGap: document.getElementById('val-gap'),
+        valLaser: document.getElementById('val-laser'),
+        valBias: document.getElementById('val-bias'),
+        readRes: document.getElementById('read-res'),
+        readField: document.getElementById('read-field'),
+        readCurrent: document.getElementById('read-current'),
+        readTers: document.getElementById('read-ters'),
+        readPhotons: document.getElementById('read-photons'),
+        pulseBtn: document.getElementById('pulse-btn'),
+        tuneBtn: document.getElementById('tune-btn'),
+        captureBtn: document.getElementById('capture-btn'),
+        molBtn: document.getElementById('mol-btn'),
+        fieldsBtn: document.getElementById('fields-btn'),
+        audioBtn: document.getElementById('audio-btn'),
+        pauseBtn: document.getElementById('pause-btn')
+      };
+
+      const ctx = dom.canvas.getContext('2d');
+      const specCtx = dom.spectrumCanvas.getContext('2d');
+
+      /* ═══════════════════════════════════════════════════════════════════
+         3. SIMULATION STATE
+      ═══════════════════════════════════════════════════════════════════ */
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const state = {
+        width: 800,
+        height: 600,
+        specWidth: 280,
+        specHeight: 68,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+
+        gapNm: parseFloat(dom.sliderGap.value),
+        laserEv: parseFloat(dom.sliderLaser.value),
+        biasV: parseFloat(dom.sliderBias.value),
+        tipOffsetX: 0,
+
+        time: 0,
+        paused: false,
+        showFieldLines: true,
+        showMolecule: true,
+        audioEnabled: false,
+        speedScale: reducedMotion ? 0.35 : 1.0,
+
+        // Drag interaction state
+        isDragging: false,
+        activePointerId: null,
+        dragStartX: 0,
+        dragStartY: 0,
+        dragStartGap: 0.80,
+        dragStartOffsetX: 0,
+        hudFade: 0.35,
+
+        // Active femtosecond pulses & surface ripples
+        pulses: [],
+        ripples: [],
+        cavityFlash: 0,
+
+        // Particles
+        photons: [],
+        tunnelArcs: [],
+
+        lastTelemetryStamp: ''
+      };
+
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+      /* ═══════════════════════════════════════════════════════════════════
+         4. OPT-IN HARMONIC WEB AUDIO SYNTH (ZERO EXTERNAL FILES)
+      ═══════════════════════════════════════════════════════════════════ */
+      const Synth = {
+        ctx: null,
+        master: null,
+        oscMain: null,
+        oscSub: null,
+        filter: null,
+        lastPhotonPing: 0,
+
+        init() {
+          if (this.ctx) return;
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+
+          this.ctx = new AudioCtx();
+          this.master = this.ctx.createGain();
+          this.master.gain.value = 0;
+
+          this.filter = this.ctx.createBiquadFilter();
+          this.filter.type = 'lowpass';
+          this.filter.frequency.value = 540;
+          this.filter.Q.value = 3.2;
+
+          this.oscMain = this.ctx.createOscillator();
+          this.oscMain.type = 'sine';
+          this.oscMain.frequency.value = 220;
+
+          this.oscSub = this.ctx.createOscillator();
+          this.oscSub.type = 'triangle';
+          this.oscSub.frequency.value = 110;
+
+          const subGain = this.ctx.createGain();
+          subGain.gain.value = 0.32;
+
+          this.oscMain.connect(this.filter);
+          this.oscSub.connect(subGain);
+          subGain.connect(this.filter);
+          this.filter.connect(this.master);
+          this.master.connect(this.ctx.destination);
+
+          this.oscMain.start();
+          this.oscSub.start();
+        },
+
+        setEnabled(on) {
+          if (on) {
+            this.init();
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+          }
+          if (!this.ctx || !this.master) return;
+          const now = this.ctx.currentTime;
+          this.master.gain.cancelScheduledValues(now);
+          this.master.gain.setTargetAtTime(on ? 0.055 : 0.0, now, 0.08);
+        },
+
+        update(metrics) {
+          if (!state.audioEnabled || !this.ctx || state.paused) return;
+          const now = this.ctx.currentTime;
+          // Map gap resonance (1.46..2.40 eV) -> warm register (146..310 Hz)
+          const norm = clamp((metrics.resEv - 1.46) / 0.94, 0, 1);
+          const freq = 146 + norm * 164;
+          this.oscMain.frequency.setTargetAtTime(freq, now, 0.06);
+          this.oscSub.frequency.setTargetAtTime(freq * 0.5, now, 0.06);
+          const cutoff = 280 + metrics.cavityIntensity * 720 + metrics.resonance * 480;
+          this.filter.frequency.setTargetAtTime(cutoff, now, 0.06);
+        },
+
+        triggerPulseChime(resEv) {
+          if (!state.audioEnabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const norm = clamp((resEv - 1.46) / 0.94, 0, 1);
+          const baseFreq = (146 + norm * 164) * 2;
+
+          for (const mult of [1, 1.5]) {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(baseFreq * mult, now);
+            osc.frequency.exponentialRampToValueAtTime(baseFreq * mult * 0.96, now + 0.45);
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(0.05 / mult, now + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.50);
+          }
+        },
+
+        triggerPhotonPluck(energyEv) {
+          if (!state.audioEnabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastPhotonPing < 0.14) return;
+          this.lastPhotonPing = now;
+
+          const freq = 420 + clamp((energyEv - 1.0) / 2.0, 0, 1) * 580;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(0.016, now + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+          osc.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        }
+      };
+
+      /* ═══════════════════════════════════════════════════════════════════
+         5. UTILITIES & PHYSICS MODEL
+      ═══════════════════════════════════════════════════════════════════ */
+      function toSuperscript(num) {
+        return String(num)
+          .split('')
+          .map((ch) => CONFIG.superscripts[ch] || ch)
+          .join('');
+      }
+
+      function formatSci(val) {
+        const exp = Math.floor(Math.log10(Math.max(1, val)));
+        const mantissa = val / Math.pow(10, exp);
+        return `${mantissa.toFixed(1)} × 10${toSuperscript(exp)}`;
+      }
+
+      function formatCurrent(nA) {
+        if (nA >= 100) return `${nA.toFixed(0)} nA`;
+        if (nA >= 1) return `${nA.toFixed(2)} nA`;
+        if (nA >= 0.01) return `${(nA * 1000).toFixed(0)} pA`;
+        return `${(nA * 1000).toFixed(1)} pA`;
+      }
+
+      function energyToRgb(ev) {
+        const t = clamp((ev - 1.35) / 1.45, 0, 1);
+        if (t < 0.38) {
+          const u = t / 0.38;
+          return [
+            Math.round(235 + 20 * u),
+            Math.round(62 + 68 * u),
+            Math.round(34 + 16 * u)
+          ];
+        }
+        if (t < 0.68) {
+          const u = (t - 0.38) / 0.30;
+          return [
+            Math.round(255 - 35 * u),
+            Math.round(130 + 82 * u),
+            Math.round(50 + 100 * u)
+          ];
+        }
+        const u = (t - 0.68) / 0.32;
+        return [
+          Math.round(220 - 140 * u),
+          Math.round(212 + 28 * u),
+          Math.round(150 + 105 * u)
+        ];
+      }
+
+      const Physics = {
+        corrugationNm(tipOffsetX) {
+          const phase = (tipOffsetX / CONFIG.surfaceSpacing) * Math.PI * 2;
+          return -0.055 * Math.cos(phase);
+        },
+
+        gapResonanceEv(effectiveGapNm) {
+          return 1.46 + 0.94 * (1 - Math.exp(-(effectiveGapNm - 0.18) / 0.92));
+        },
+
+        lorentzian(energyEv, centerEv, gamma = CONFIG.dampingEv) {
+          const d = energyEv - centerEv;
+          return (gamma * gamma) / (d * d + gamma * gamma);
+        },
+
+        evaluate(s) {
+          const effGap = clamp(
+            s.gapNm + this.corrugationNm(s.tipOffsetX),
+            0.20,
+            CONFIG.gapMax + 0.06
+          );
+          const resEv = this.gapResonanceEv(effGap);
+          const resonance = this.lorentzian(s.laserEv, resEv);
+          const geoConfinement = clamp((CONFIG.gapMax - effGap) / (CONFIG.gapMax - CONFIG.gapMin), 0, 1);
+
+          // Single-molecule spatial proximity coupling (centered on central Au atom)
+          const molProximity = s.showMolecule
+            ? Math.exp(-(s.tipOffsetX * s.tipOffsetX) / (2 * 26 * 26))
+            : 0;
+
+          const cavityIntensity = clamp(
+            geoConfinement * (0.42 + 0.58 * resonance) + s.cavityFlash * 0.62,
+            0,
+            1.35
+          );
+
+          // TERS Raman enhancement ~ |E/E0|^4 localized over the molecule
+          const tersCoupling = clamp(molProximity * cavityIntensity * (0.35 + 0.65 * resonance), 0, 1.3);
+
+          const enhancement = Math.pow(
+            10,
+            2.6 + geoConfinement * 3.1 + resonance * geoConfinement * 0.9 + s.cavityFlash * 0.85
+          );
+
+          // Molecule adds a small resonant tunneling conductance bump directly over center
+          const molConductance = 1 + molProximity * 0.45;
+          const currentNa = s.biasV * 3.6 * molConductance * Math.exp(-3.1 * (effGap - 0.35));
+
+          const canEmitStml = effGap < 1.35 && s.biasV >= resEv - 0.38;
+          let regime = 'SUB-THRESHOLD';
+          if (s.cavityFlash > 0.25) {
+            regime = 'FS PULSE BURST';
+          } else if (effGap >= 1.35) {
+            regime = 'FAR-FIELD GAP';
+          } else if (!canEmitStml) {
+            regime = 'BIAS < MODE CUTOFF';
+          } else if (tersCoupling > 0.55) {
+            regime = 'TERS RAMAN LOCK';
+          } else if (resonance > 0.72) {
+            regime = 'RESONANT STML';
+          } else {
+            regime = 'STML LUMINESCENCE';
+          }
+
+          return {
+            effGap,
+            resEv,
+            resonance,
+            geoConfinement,
+            cavityIntensity,
+            molProximity,
+            tersCoupling,
+            enhancement,
+            currentNa,
+            canEmitStml,
+            regime
+          };
+        }
+      };
+
+      /* ═══════════════════════════════════════════════════════════════════
+         6. GEOMETRY HELPERS
+      ═══════════════════════════════════════════════════════════════════ */
+      function computeLayout() {
+        const w = state.width;
+        const h = state.height;
+        const cx = w * 0.5;
+        const tipX = cx + state.tipOffsetX;
+        const surfaceY = h * 0.73;
+
+        const maxGapPx = Math.min(170, Math.max(95, h * 0.27));
+        const normGap = (state.gapNm - CONFIG.gapMin) / (CONFIG.gapMax - CONFIG.gapMin);
+        const gapPx = 18 + normGap * maxGapPx;
+        const apexY = surfaceY - gapPx;
+        const topY = -36;
+
+        return { w, h, cx, tipX, surfaceY, apexY, topY, gapPx };
+      }
+
+      function tipFlankHalfWidth(y, apexY) {
+        const dy = Math.max(0, apexY - y);
+        const tierFloat = dy / CONFIG.tipRowStep;
+        const pitch = CONFIG.tipAtomRadius * CONFIG.tipPitchFactor;
+        return CONFIG.tipAtomRadius + tierFloat * pitch * 0.5;
+      }
+
+      /* ═══════════════════════════════════════════════════════════════════
+         7. SIMULATION UPDATE (FRAME-RATE INDEPENDENT)
+      ═══════════════════════════════════════════════════════════════════ */
+      function triggerFemtosecondPulse() {
+        state.pulses.push({ progress: 0, impacted: false });
+      }
+
+      function spawnPulseBurst(tipX, midY, surfaceY, metrics) {
+        state.cavityFlash = 1.0;
+        Synth.triggerPulseChime(metrics.resEv);
+
+        state.ripples.push({
+          x: tipX,
+          y: surfaceY,
+          radius: 12,
+          life: 1.0
+        });
+
+        const count = 12;
+        for (let i = 0; i < count; i++) {
+          const side = i % 2 === 0 ? 0 : Math.PI;
+          const angle = side + (Math.random() - 0.5) * 0.95;
+          const speed = 130 + Math.random() * 145;
+          const isRaman = metrics.tersCoupling > 0.3 && i % 3 === 0;
+          const emitEv = isRaman
+            ? clamp(state.laserEv - CONFIG.ramanShiftEv, 0.9, 2.9)
+            : clamp(metrics.resEv + (Math.random() - 0.5) * 0.35, 1.0, 2.9);
+
+          state.photons.push({
+            x: tipX + (Math.random() - 0.5) * 6,
+            y: midY + (Math.random() - 0.5) * 4,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 22,
+            life: 1.0,
+            energyEv: emitEv,
+            isRaman,
+            phase: Math.random() * Math.PI * 2
+          });
+        }
+
+        for (let i = 0; i < 4; i++) {
+          state.tunnelArcs.push({
+            xOffset: (Math.random() - 0.5) * 14,
+            bend: (Math.random() - 0.5) * 18,
+            life: 1.0,
+            maxLife: 0.22 + Math.random() * 0.12
+          });
+        }
+      }
+
+      function updateSimulation(dt, layout, metrics) {
+        const effDt = dt * state.speedScale;
+        state.time += effDt;
+        state.cavityFlash = Math.max(0, state.cavityFlash - effDt * 2.1);
+        state.hudFade = state.isDragging
+          ? Math.min(1, state.hudFade + dt * 8)
+          : Math.max(0.28, state.hudFade - dt * 1.8);
+
+        const midY = (layout.apexY + layout.surfaceY) * 0.5;
+
+        for (let i = state.pulses.length - 1; i >= 0; i--) {
+          const pulse = state.pulses[i];
+          pulse.progress += effDt / CONFIG.pulseTravelSec;
+          if (pulse.progress >= 1 && !pulse.impacted) {
+            pulse.impacted = true;
+            spawnPulseBurst(layout.tipX, midY, layout.surfaceY, metrics);
+          }
+          if (pulse.progress >= 1.15) {
+            state.pulses.splice(i, 1);
+          }
+        }
+
+        for (let i = state.ripples.length - 1; i >= 0; i--) {
+          const r = state.ripples[i];
+          r.radius += effDt * 340;
+          r.life -= effDt * 1.15;
+          if (r.life <= 0) state.ripples.splice(i, 1);
+        }
+
+        const currentFactor = clamp(Math.log10(1 + metrics.currentNa * 8) / 2.6, 0, 1.2);
+        const arcRate = (currentFactor * 14 + state.cavityFlash * 28) * effDt;
+        if (Math.random() < arcRate) {
+          state.tunnelArcs.push({
+            xOffset: (Math.random() - 0.5) * 11,
+            bend: (Math.random() - 0.5) * 16,
+            life: 1.0,
+            maxLife: 0.14 + Math.random() * 0.10
+          });
+
+          const stmlProb = metrics.canEmitStml
+            ? clamp(0.22 + metrics.resonance * 0.48 + state.cavityFlash * 0.4, 0, 0.92)
+            : 0.04;
+
+          if (Math.random() < stmlProb) {
+            const side = Math.random() < 0.5 ? 0 : Math.PI;
+            const angle = side + (Math.random() - 0.5) * 0.72;
+            const speed = 120 + Math.random() * 110;
+            const isRaman = metrics.tersCoupling > 0.28 && Math.random() < 0.35;
+            const maxEmitEv = Math.min(state.biasV, metrics.resEv + 0.35);
+            const emitEv = isRaman
+              ? clamp(state.laserEv - CONFIG.ramanShiftEv, 0.95, 2.9)
+              : clamp(Math.min(maxEmitEv, metrics.resEv + (Math.random() - 0.5) * 0.28), 1.1, 2.9);
+
+            state.photons.push({
+              x: layout.tipX,
+              y: midY,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - 16,
+              life: 1.0,
+              energyEv: emitEv,
+              isRaman,
+              phase: Math.random() * Math.PI * 2
+            });
+            Synth.triggerPhotonPluck(emitEv);
+          }
+        }
+
+        for (let i = state.tunnelArcs.length - 1; i >= 0; i--) {
+          const arc = state.tunnelArcs[i];
+          arc.life -= effDt / arc.maxLife;
+          if (arc.life <= 0) state.tunnelArcs.splice(i, 1);
+        }
+
+        for (let i = state.photons.length - 1; i >= 0; i--) {
+          const p = state.photons[i];
+          p.x += p.vx * effDt;
+          p.y += p.vy * effDt;
+          p.life -= effDt * 0.82;
+          if (p.life <= 0 || p.x < -60 || p.x > layout.w + 60) {
+            state.photons.splice(i, 1);
+          }
+        }
+      }
+
+      /* ═══════════════════════════════════════════════════════════════════
+         8. CANVAS RENDERING LAYERS
+      ═══════════════════════════════════════════════════════════════════ */
+      function drawMetallicGoldAtom(x, y, radius, lightX, lightY, glowIntensity, rippleBoost = 0, shade = 1) {
+        ctx.save();
+
+        const totalGlow = clamp(glowIntensity + rippleBoost * 0.65, 0, 1.25);
+        if (totalGlow > 0.03) {
+          const rim = ctx.createRadialGradient(x, y, radius * 0.55, x, y, radius * 2.05);
+          if (rippleBoost > glowIntensity) {
+            rim.addColorStop(0, `rgba(77, 238, 234, ${rippleBoost * 0.42})`);
+            rim.addColorStop(0.55, `rgba(140, 52, 209, ${rippleBoost * 0.24})`);
+          } else {
+            rim.addColorStop(0, `rgba(232, 93, 42, ${totalGlow * 0.44})`);
+            rim.addColorStop(0.58, `rgba(104, 24, 102, ${totalGlow * 0.22})`);
+          }
+          rim.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = rim;
+          ctx.beginPath();
+          ctx.arc(x, y, radius * 2.05, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const grad = ctx.createRadialGradient(
+          x - radius * 0.34,
+          y - radius * 0.36,
+          radius * 0.08,
+          x,
+          y,
+          radius
+        );
+        const hi = Math.min(255, Math.round(247 * shade));
+        const midR = Math.min(255, Math.round(181 * shade));
+        const midG = Math.min(255, Math.round(137 * shade));
+        const midB = Math.min(255, Math.round(50 * shade));
+        grad.addColorStop(0.0, `rgb(${hi}, ${Math.min(255, Math.round(223 * shade))}, ${Math.min(255, Math.round(148 * shade))})`);
+        grad.addColorStop(0.30, `rgb(${midR}, ${midG}, ${midB})`);
+        grad.addColorStop(0.72, '#473210');
+        grad.addColorStop(1.0, '#120c05');
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (glowIntensity > 0.05) {
+          const dx = lightX - x;
+          const dy = lightY - y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const bx = x + (dx / dist) * radius * 0.52;
+          const by = y + (dy / dist) * radius * 0.52;
+          const bounce = ctx.createRadialGradient(bx, by, 0.5, bx, by, radius * 0.85);
+          bounce.addColorStop(0, `rgba(255, 198, 120, ${clamp(glowIntensity * 0.85, 0, 0.9)})`);
+          bounce.addColorStop(0.45, `rgba(238, 92, 36, ${clamp(glowIntensity * 0.55, 0, 0.7)})`);
+          bounce.addColorStop(1, 'rgba(238, 92, 36, 0)');
+          ctx.fillStyle = bounce;
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (rippleBoost > 0.08) {
+          ctx.strokeStyle = `rgba(92, 240, 250, ${clamp(rippleBoost * 0.78, 0, 0.85)})`;
+          ctx.lineWidth = 1.3;
+        } else if (glowIntensity > 0.06) {
+          ctx.strokeStyle = `rgba(255, 134, 68, ${clamp(glowIntensity * 0.72, 0, 0.85)})`;
+          ctx.lineWidth = 1.25;
+        } else {
+          ctx.strokeStyle = 'rgba(230, 194, 91, 0.14)';
+          ctx.lineWidth = 0.8;
+        }
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Single planar aromatic TERS molecule resting on the central Au(111) site
+      function drawTersMolecule(layout, metrics) {
+        if (!state.showMolecule) return;
+        const mx = layout.cx;
+        const my = layout.surfaceY - 12;
+        const coupling = metrics.tersCoupling;
+
+        // Breathing C=C ring vibrational mode driven by picocavity field
+        const breathe = 1 + coupling * 0.13 * Math.sin(state.time * 26);
+        const rx = 18.5 * breathe;
+        const ry = 7.4 * breathe;
+
+        ctx.save();
+
+        // Molecular fluorescence / Raman aura when excited by tip
+        if (coupling > 0.06) {
+          ctx.globalCompositeOperation = 'screen';
+          const aura = ctx.createRadialGradient(mx, my, 2, mx, my, 36 + coupling * 22);
+          aura.addColorStop(0.0, `rgba(125, 226, 209, ${clamp(coupling * 0.72, 0, 0.85)})`);
+          aura.addColorStop(0.45, `rgba(230, 194, 91, ${clamp(coupling * 0.36, 0, 0.55)})`);
+          aura.addColorStop(1.0, 'rgba(5, 5, 8, 0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.ellipse(mx, my, 36 + coupling * 22, 16 + coupling * 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+        }
+
+        // Compute 6-membered benzene-like aromatic ring vertices in perspective
+        const pts = [];
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + state.time * 0.18;
+          pts.push({
+            x: mx + Math.cos(a) * rx,
+            y: my + Math.sin(a) * ry
+          });
+        }
+
+        // Aromatic pi-ring inner glow circle
+        ctx.strokeStyle = `rgba(125, 226, 209, ${0.26 + coupling * 0.62})`;
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.ellipse(mx, my, rx * 0.54, ry * 0.54, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // C-C bond framework
+        ctx.strokeStyle = `rgba(218, 248, 242, ${0.42 + coupling * 0.55})`;
+        ctx.lineWidth = 1.5 + coupling * 0.6;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const p = pts[i];
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        // Carbon/chromophore nodes
+        for (let i = 0; i < 6; i++) {
+          const p = pts[i];
+          ctx.fillStyle = coupling > 0.35 ? '#7de2d1' : '#c8d6e5';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 2.3 + coupling * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      function drawSurfaceGrid(layout) {
+        const { w, h, cx, surfaceY } = layout;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(230, 194, 91, 0.075)';
+        ctx.lineWidth = 1;
+
+        for (let row = 0; row < 7; row++) {
+          const ry = surfaceY + row * CONFIG.surfaceRowStep;
+          ctx.beginPath();
+          ctx.moveTo(0, ry);
+          ctx.lineTo(w, ry);
+          ctx.stroke();
+        }
+
+        const halfCols = Math.ceil(w / CONFIG.surfaceSpacing) + 4;
+        for (let col = -halfCols; col <= halfCols; col++) {
+          ctx.beginPath();
+          ctx.moveTo(cx + col * CONFIG.surfaceSpacing, surfaceY - 8);
+          ctx.lineTo(cx + col * CONFIG.surfaceSpacing * 2.15, h + 10);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawPicocavity(layout, metrics) {
+        const { tipX, apexY, surfaceY, gapPx } = layout;
+        const midY = (apexY + surfaceY) * 0.5;
+        const intensity = metrics.cavityIntensity;
+        const pulseBreath = Math.sin(state.time * 5.2) * 4;
+
+        const radiusX = 48 + intensity * 78 + pulseBreath;
+        const radiusY = gapPx * 1.35 + intensity * 30;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+
+        const bruiseGrad = ctx.createRadialGradient(tipX, midY, 2, tipX, midY, radiusX * 1.65);
+        bruiseGrad.addColorStop(0.0, `rgba(255, 96, 36, ${clamp(0.45 + intensity * 0.50, 0, 0.98)})`);
+        bruiseGrad.addColorStop(0.26, `rgba(214, 48, 36, ${clamp(0.35 + intensity * 0.42, 0, 0.90)})`);
+        bruiseGrad.addColorStop(0.56, `rgba(104, 24, 118, ${clamp(0.28 + intensity * 0.34, 0, 0.78)})`);
+        bruiseGrad.addColorStop(0.82, `rgba(42, 16, 68, ${clamp(0.18 + intensity * 0.22, 0, 0.50)})`);
+        bruiseGrad.addColorStop(1.0, 'rgba(5, 5, 8, 0)');
+
+        ctx.fillStyle = bruiseGrad;
+        ctx.beginPath();
+        ctx.ellipse(tipX, midY, radiusX * 1.65, radiusY * 1.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (intensity > 0.18) {
+          const coreAlpha = clamp(intensity * 0.92, 0, 1);
+          const coreGrad = ctx.createRadialGradient(tipX, midY, 1, tipX, midY, radiusX * 0.52);
+          coreGrad.addColorStop(0.0, `rgba(255, 224, 162, ${coreAlpha})`);
+          coreGrad.addColorStop(0.38, `rgba(245, 86, 28, ${coreAlpha * 0.88})`);
+          coreGrad.addColorStop(1.0, 'rgba(115, 22, 82, 0)');
+
+          ctx.fillStyle = coreGrad;
+          ctx.beginPath();
+          ctx.ellipse(tipX, midY, radiusX * 0.52, Math.max(10, gapPx * 0.82), 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const mirrorGrad = ctx.createRadialGradient(
+          tipX,
+          surfaceY + 18,
+          2,
+          tipX,
+          surfaceY + 18,
+          radiusX * 0.95
+        );
+        mirrorGrad.addColorStop(0, `rgba(242, 90, 34, ${clamp(intensity * 0.42, 0, 0.55)})`);
+        mirrorGrad.addColorStop(0.55, `rgba(112, 28, 126, ${clamp(intensity * 0.24, 0, 0.38)})`);
+        mirrorGrad.addColorStop(1, 'rgba(5, 5, 8, 0)');
+        ctx.fillStyle = mirrorGrad;
+        ctx.beginPath();
+        ctx.ellipse(tipX, surfaceY + 18, radiusX * 0.95, 28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (const r of state.ripples) {
+          ctx.strokeStyle = `rgba(92, 240, 250, ${r.life * 0.55})`;
+          ctx.lineWidth = 2.2 * r.life + 0.6;
+          ctx.beginPath();
+          ctx.ellipse(r.x, r.y + 6, r.radius, r.radius * 0.24, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(245, 102, 42, ${r.life * 0.42})`;
+          ctx.lineWidth = 1.2 * r.life;
+          ctx.beginPath();
+          ctx.ellipse(r.x, r.y + 6, r.radius * 0.82, r.radius * 0.20, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        if (state.showFieldLines && intensity > 0.14) {
+          const lobes = 4;
+          for (const side of [-1, 1]) {
+            for (let l = 1; l <= lobes; l++) {
+              const frac = l / lobes;
+              const spread = (16 + frac * (34 + intensity * 42)) * side;
+              const alpha = clamp((1 - frac * 0.55) * intensity * 0.52, 0, 0.62);
+              ctx.strokeStyle = l <= 2
+                ? `rgba(255, 146, 72, ${alpha})`
+                : `rgba(154, 62, 212, ${alpha * 0.85})`;
+              ctx.lineWidth = 1.05;
+              ctx.setLineDash([4, 4]);
+              ctx.lineDashOffset = -state.time * 24;
+
+              ctx.beginPath();
+              ctx.moveTo(tipX + side * (2 + l * 1.4), apexY + 6);
+              ctx.bezierCurveTo(
+                tipX + spread,
+                apexY + gapPx * 0.25,
+                tipX + spread * 1.12,
+                surfaceY - gapPx * 0.22,
+                tipX + side * (4 + l * 4.5),
+                surfaceY - 4
+              );
+              ctx.stroke();
+            }
+          }
+          ctx.setLineDash([]);
+        }
+
+        ctx.restore();
+      }
+
+      function drawCoherentPlasmons(layout, metrics) {
+        const { tipX, apexY, topY } = layout;
+        const drive = (state.laserEv - CONFIG.laserMin) / (CONFIG.laserMax - CONFIG.laserMin);
+        const resonance = metrics.resonance;
+        const intensity = metrics.cavityIntensity;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        const strands = 5;
+        const steps = 76;
+        const spanY = Math.max(1, apexY - topY);
+
+        for (const side of [-1, 1]) {
+          for (let s = 0; s < strands; s++) {
+            const offset = (s - (strands - 1) / 2) * 3.1;
+            const isCyan = s % 2 === 0;
+            const alphaBoost = 0.34 + intensity * 0.30 + resonance * 0.22;
+
+            ctx.strokeStyle = isCyan
+              ? `rgba(56, 232, 245, ${clamp(alphaBoost, 0.25, 0.92)})`
+              : `rgba(140, 38, 196, ${clamp(alphaBoost + 0.08, 0.30, 0.95)})`;
+            ctx.lineWidth = isCyan ? 1.7 : 2.2;
+
+            ctx.beginPath();
+            for (let i = 0; i <= steps; i++) {
+              const t = i / steps;
+              const y = topY + t * spanY;
+              const flankW = tipFlankHalfWidth(y, apexY);
+
+              const compressedCoord = -Math.log(Math.max(10, flankW) / 220) * 9.5;
+              const omega = 3.2 + drive * 2.8;
+              const phase = compressedCoord + t * 9.0 - state.time * omega + s * 0.68;
+
+              let pulseEnv = 0;
+              for (const pulse of state.pulses) {
+                const dist = t - pulse.progress;
+                pulseEnv += Math.exp(-(dist * dist) / 0.012);
+              }
+
+              const baseAmp = (1 - t * 0.62) * (5.5 + drive * 4.5 + resonance * 2.5);
+              const waveAmp = (baseAmp + pulseEnv * 11) * Math.sin(phase);
+
+              const x = tipX + side * (flankW + 3 + offset + waveAmp);
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          }
+
+          for (const pulse of state.pulses) {
+            if (pulse.progress > 1.05) continue;
+            const pt = clamp(pulse.progress, 0, 1);
+            const py = topY + pt * spanY;
+            const px = tipX + side * (tipFlankHalfWidth(py, apexY) + 4);
+            const flare = ctx.createRadialGradient(px, py, 1, px, py, 26);
+            flare.addColorStop(0, 'rgba(220, 252, 255, 0.95)');
+            flare.addColorStop(0.4, 'rgba(77, 238, 234, 0.55)');
+            flare.addColorStop(1, 'rgba(140, 38, 196, 0)');
+            ctx.fillStyle = flare;
+            ctx.beginPath();
+            ctx.arc(px, py, 26, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      function drawSurfaceAtoms(layout, metrics) {
+        const { w, cx, tipX, apexY, surfaceY } = layout;
+        const midY = (apexY + surfaceY) * 0.5;
+        const halfCols = Math.ceil(w / (CONFIG.surfaceSpacing * 1.4)) + 3;
+
+        for (let r = 0; r <= 3; r++) {
+          const rowY = surfaceY + r * CONFIG.surfaceRowStep;
+          const rowScale = 1 + r * 0.13;
+          const radius = 13 * rowScale;
+
+          for (let c = -halfCols; c <= halfCols; c++) {
+            const ax = cx + (c + (r % 2) * 0.5) * CONFIG.surfaceSpacing * rowScale;
+            if (ax < -radius * 2 || ax > w + radius * 2) continue;
+
+            const distToHotspot = Math.hypot(ax - tipX, rowY - surfaceY);
+            const localGlow = Math.max(0, metrics.cavityIntensity * (1 - distToHotspot / 165));
+
+            let rippleBoost = 0;
+            for (const rip of state.ripples) {
+              const dr = Math.abs(distToHotspot - rip.radius);
+              if (dr < 34) {
+                rippleBoost = Math.max(rippleBoost, (1 - dr / 34) * rip.life);
+              }
+            }
+
+            const depthShade = 0.86 + r * 0.05;
+            drawMetallicGoldAtom(ax, rowY, radius, tipX, midY, localGlow, rippleBoost, depthShade);
+          }
+
+          // Render TERS molecule resting cleanly atop row 0 (behind closer foreground rows)
+          if (r === 0) {
+            drawTersMolecule(layout, metrics);
+          }
+        }
+      }
+
+      function drawTipPyramid(layout, metrics) {
+        const { tipX, apexY, surfaceY } = layout;
+        const midY = (apexY + surfaceY) * 0.5;
+        const atomR = CONFIG.tipAtomRadius;
+        const pitch = atomR * CONFIG.tipPitchFactor;
+
+        const tiersNeeded = Math.max(10, Math.ceil((apexY + 45) / CONFIG.tipRowStep));
+        const shimmer =
+          (metrics.cavityIntensity > 0.65 || state.cavityFlash > 0.1)
+            ? Math.sin(state.time * 42) * (0.45 + state.cavityFlash * 1.2)
+            : 0;
+
+        for (let t = tiersNeeded; t >= 0; t--) {
+          const ty = apexY - t * CONFIG.tipRowStep;
+          if (ty < -atomR * 2.5) continue;
+
+          const count = t + 1;
+          for (let k = 0; k < count; k++) {
+            const normK = count > 1 ? Math.abs(k - (count - 1) / 2) / ((count - 1) / 2) : 0;
+            const isApex = t === 0;
+            const tx = tipX + (k - (count - 1) / 2) * pitch + (isApex ? shimmer : 0);
+
+            const distToApex = Math.hypot(tx - tipX, ty - apexY);
+            const localGlow = Math.max(
+              0,
+              metrics.cavityIntensity * (1 - distToApex / 145) + (isApex ? state.cavityFlash * 0.5 : 0)
+            );
+
+            const facetShade = isApex ? 1.06 : 0.78 + normK * 0.22;
+            drawMetallicGoldAtom(
+              tx,
+              ty,
+              isApex ? atomR * 1.04 : atomR,
+              tipX,
+              midY,
+              localGlow,
+              0,
+              facetShade
+            );
+          }
+        }
+      }
+
+      function drawParticles(layout) {
+        const { tipX, apexY, surfaceY } = layout;
+        const midY = (apexY + surfaceY) * 0.5;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        for (const arc of state.tunnelArcs) {
+          const alpha = clamp(arc.life * 0.9, 0, 1);
+          ctx.strokeStyle = `rgba(118, 244, 255, ${alpha})`;
+          ctx.lineWidth = 1.35;
+          ctx.beginPath();
+          ctx.moveTo(tipX + arc.xOffset * 0.45, apexY + 8);
+          ctx.quadraticCurveTo(
+            tipX + arc.bend,
+            midY,
+            tipX + arc.xOffset * 0.75,
+            surfaceY - 8
+          );
+          ctx.stroke();
+        }
+
+        for (const p of state.photons) {
+          const [r, g, b] = p.isRaman ? [125, 226, 209] : energyToRgb(p.energyEv);
+          const alpha = clamp(p.life * 0.92, 0, 1);
+          const color = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 2.5 * p.life + 1.1, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          const angle = Math.atan2(p.vy, p.vx);
+          const cosA = Math.cos(angle);
+          const sinA = Math.sin(angle);
+          const waveK = 0.55 + (p.energyEv - 1.0) * 0.25;
+          const segments = 20;
+
+          for (let w = 0; w <= segments; w++) {
+            const dist = w * 1.65;
+            const env = Math.sin((w / segments) * Math.PI);
+            const perp = Math.sin(w * waveK - state.time * 16 + p.phase) * 3.8 * env * p.life;
+            const wx = p.x - cosA * dist - sinA * perp;
+            const wy = p.y - sinA * dist + cosA * perp;
+            if (w === 0) ctx.moveTo(wx, wy);
+            else ctx.lineTo(wx, wy);
+          }
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function drawGapCaliper(layout, metrics) {
+        const { tipX, apexY, surfaceY } = layout;
+        const x = tipX + 46;
+        const alpha = state.hudFade * 0.78;
+        if (alpha < 0.05) return;
+
+        ctx.save();
+        ctx.strokeStyle = `rgba(230, 194, 91, ${alpha * 0.65})`;
+        ctx.fillStyle = `rgba(230, 194, 91, ${alpha})`;
+        ctx.lineWidth = 1;
+
+        ctx.beginPath();
+        ctx.moveTo(x - 4, apexY);
+        ctx.lineTo(x + 4, apexY);
+        ctx.moveTo(x, apexY);
+        ctx.lineTo(x, surfaceY);
+        ctx.moveTo(x - 4, surfaceY);
+        ctx.lineTo(x + 4, surfaceY);
+        ctx.stroke();
+
+        ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`d = ${metrics.effGap.toFixed(2)} nm`, x + 9, (apexY + surfaceY) * 0.5);
+        ctx.restore();
+      }
+
+      // Live Lorentzian Gap-Mode + TERS Raman Sideband Spectrum
+      function drawSpectrum(metrics) {
+        const w = state.specWidth;
+        const h = state.specHeight;
+        const padX = 8;
+        const padTop = 8;
+        const padBot = 16;
+        const plotW = w - padX * 2;
+        const plotH = h - padTop - padBot;
+
+        const evToX = (ev) =>
+          padX + ((ev - CONFIG.laserMin) / (CONFIG.laserMax - CONFIG.laserMin)) * plotW;
+
+        specCtx.clearRect(0, 0, w, h);
+
+        specCtx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        specCtx.fillStyle = 'rgba(138, 144, 162, 0.65)';
+        specCtx.font = '9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        specCtx.textAlign = 'center';
+        for (const tick of [1.0, 1.5, 2.0, 2.5, 3.0]) {
+          const tx = evToX(tick);
+          specCtx.beginPath();
+          specCtx.moveTo(tx, padTop);
+          specCtx.lineTo(tx, padTop + plotH);
+          specCtx.stroke();
+          specCtx.fillText(`${tick.toFixed(1)}`, tx, h - 4);
+        }
+
+        // Quantum cutoff shaded region (eVb)
+        const biasX = clamp(evToX(state.biasV), padX, padX + plotW);
+        specCtx.fillStyle = 'rgba(230, 194, 91, 0.06)';
+        specCtx.fillRect(padX, padTop, Math.max(0, biasX - padX), plotH);
+
+        // Lorentzian gap plasmon mode curve
+        const samples = 72;
+        specCtx.beginPath();
+        for (let i = 0; i <= samples; i++) {
+          const frac = i / samples;
+          const ev = CONFIG.laserMin + frac * (CONFIG.laserMax - CONFIG.laserMin);
+          const amp = Physics.lorentzian(ev, metrics.resEv) * (0.26 + metrics.geoConfinement * 0.72);
+          const x = padX + frac * plotW;
+          const y = padTop + plotH - amp * (plotH - 2);
+          if (i === 0) specCtx.moveTo(x, y);
+          else specCtx.lineTo(x, y);
+        }
+        specCtx.lineTo(padX + plotW, padTop + plotH);
+        specCtx.lineTo(padX, padTop + plotH);
+        specCtx.closePath();
+
+        const fillGrad = specCtx.createLinearGradient(0, padTop, 0, padTop + plotH);
+        fillGrad.addColorStop(0, 'rgba(232, 93, 42, 0.55)');
+        fillGrad.addColorStop(0.6, 'rgba(140, 52, 209, 0.28)');
+        fillGrad.addColorStop(1, 'rgba(140, 52, 209, 0.02)');
+        specCtx.fillStyle = fillGrad;
+        specCtx.fill();
+
+        specCtx.beginPath();
+        for (let i = 0; i <= samples; i++) {
+          const frac = i / samples;
+          const ev = CONFIG.laserMin + frac * (CONFIG.laserMax - CONFIG.laserMin);
+          const amp = Physics.lorentzian(ev, metrics.resEv) * (0.26 + metrics.geoConfinement * 0.72);
+          const x = padX + frac * plotW;
+          const y = padTop + plotH - amp * (plotH - 2);
+          if (i === 0) specCtx.moveTo(x, y);
+          else specCtx.lineTo(x, y);
+        }
+        specCtx.strokeStyle = 'rgba(242, 118, 56, 0.92)';
+        specCtx.lineWidth = 1.5;
+        specCtx.stroke();
+
+        // TERS Raman Stokes & Anti-Stokes narrow vibrational sidebands
+        if (state.showMolecule && metrics.tersCoupling > 0.06) {
+          const stokesEv = state.laserEv - CONFIG.ramanShiftEv;
+          const antiStokesEv = state.laserEv + CONFIG.ramanShiftEv;
+          const sHeight = clamp(metrics.tersCoupling * 0.92, 0, 1.0);
+          const asHeight = sHeight * 0.42;
+
+          specCtx.beginPath();
+          for (let i = 0; i <= samples; i++) {
+            const frac = i / samples;
+            const ev = CONFIG.laserMin + frac * (CONFIG.laserMax - CONFIG.laserMin);
+            const ramanAmp =
+              sHeight * Physics.lorentzian(ev, stokesEv, 0.035) +
+              asHeight * Physics.lorentzian(ev, antiStokesEv, 0.035);
+            const x = padX + frac * plotW;
+            const y = padTop + plotH - clamp(ramanAmp, 0, 1) * (plotH - 3);
+            if (i === 0) specCtx.moveTo(x, y);
+            else specCtx.lineTo(x, y);
+          }
+          specCtx.strokeStyle = '#7de2d1';
+          specCtx.lineWidth = 1.35;
+          specCtx.stroke();
+        }
+
+        // Bias cutoff marker (gold)
+        specCtx.strokeStyle = 'rgba(230, 194, 91, 0.72)';
+        specCtx.lineWidth = 1.1;
+        specCtx.beginPath();
+        specCtx.moveTo(biasX, padTop);
+        specCtx.lineTo(biasX, padTop + plotH);
+        specCtx.stroke();
+
+        // Laser drive marker (cyan dashed)
+        const laserX = evToX(state.laserEv);
+        specCtx.save();
+        specCtx.strokeStyle = '#4deeea';
+        specCtx.lineWidth = 1.5;
+        specCtx.setLineDash([3, 2]);
+        specCtx.beginPath();
+        specCtx.moveTo(laserX, padTop);
+        specCtx.lineTo(laserX, padTop + plotH);
+        specCtx.stroke();
+        specCtx.restore();
+
+        const dotY =
+          padTop +
+          plotH -
+          metrics.resonance * (0.26 + metrics.geoConfinement * 0.72) * (plotH - 2);
+        specCtx.fillStyle = '#4deeea';
+        specCtx.beginPath();
+        specCtx.arc(laserX, dotY, 2.7, 0, Math.PI * 2);
+        specCtx.fill();
+      }
+
+      /* ═══════════════════════════════════════════════════════════════════
+         9. HUD SYNCHRONIZATION
+      ═══════════════════════════════════════════════════════════════════ */
+      function syncTelemetry(metrics) {
+        const stamp = [
+          state.gapNm.toFixed(2),
+          state.laserEv.toFixed(2),
+          state.biasV.toFixed(2),
+          metrics.effGap.toFixed(2),
+          metrics.tersCoupling.toFixed(2),
+          state.cavityFlash.toFixed(2),
+          state.showMolecule,
+          metrics.regime
+        ].join('|');
+
+        if (stamp === state.lastTelemetryStamp) return;
+        state.lastTelemetryStamp = stamp;
+
+        dom.valGap.textContent = `${state.gapNm.toFixed(2)} nm`;
+        dom.valLaser.textContent = `${state.laserEv.toFixed(2)} eV`;
+        dom.valBias.textContent = `${state.biasV.toFixed(2)} V`;
+
+        dom.readRes.textContent = `${metrics.resEv.toFixed(2)} eV`;
+        dom.readField.textContent = formatSci(metrics.enhancement);
+        dom.readCurrent.textContent = formatCurrent(metrics.currentNa);
+        dom.readTers.textContent = !state.showMolecule
+          ? 'BARE Au(111)'
+          : metrics.tersCoupling > 0.12
+            ? `${Math.round(metrics.tersCoupling * 100)}% · 1610 cm⁻¹`
+            : 'OFF-CENTER';
+        dom.readPhotons.textContent = metrics.regime;
+
+        drawSpectrum(metrics);
+      }
+
+      /* ═══════════════════════════════════════════════════════════════════
+         10. MAIN LOOP & RESIZE OBSERVERS
+      ═══════════════════════════════════════════════════════════════════ */
+      function resizeStage() {
+        const rect = dom.stage.getBoundingClientRect();
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        state.width = Math.max(1, rect.width);
+        state.height = Math.max(1, rect.height);
+        dom.canvas.width = Math.round(state.width * state.dpr);
+        dom.canvas.height = Math.round(state.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+
+      function resizeSpectrum() {
+        const rect = dom.spectrumWrap.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        state.specWidth = Math.max(1, rect.width);
+        state.specHeight = Math.max(1, rect.height);
+        dom.spectrumCanvas.width = Math.round(state.specWidth * dpr);
+        dom.spectrumCanvas.height = Math.round(state.specHeight * dpr);
+        specCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        state.lastTelemetryStamp = '';
+      }
+
+      let lastFrameTime = performance.now();
+
+      function frame(now) {
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+
+        const layout = computeLayout();
+        const metrics = Physics.evaluate(state);
+
+        if (!state.paused) {
+          updateSimulation(dt, layout, metrics);
+        }
+
+        Synth.update(metrics);
+        syncTelemetry(metrics);
+
+        ctx.fillStyle = '#050508';
+        ctx.fillRect(0, 0, layout.w, layout.h);
+
+        drawSurfaceGrid(layout);
+        drawPicocavity(layout, metrics);
+        drawCoherentPlasmons(layout, metrics);
+        drawSurfaceAtoms(layout, metrics);
+        drawTipPyramid(layout, metrics);
+        drawParticles(layout);
+        drawGapCaliper(layout, metrics);
+
+        requestAnimationFrame(frame);
+      }
+
+      /* ═══════════════════════════════════════════════════════════════════
+         11. INPUT, CAPTURE & ACCESSIBILITY BINDINGS
+      ═══════════════════════════════════════════════════════════════════ */
+      function setGap(val) {
+        state.gapNm = clamp(val, CONFIG.gapMin, CONFIG.gapMax);
+        dom.sliderGap.value = state.gapNm.toFixed(2);
+      }
+
+      function setLaser(val) {
+        state.laserEv = clamp(val, CONFIG.laserMin, CONFIG.laserMax);
+        dom.sliderLaser.value = state.laserEv.toFixed(2);
+      }
+
+      function setBias(val) {
+        state.biasV = clamp(val, CONFIG.biasMin, CONFIG.biasMax);
+        dom.sliderBias.value = state.biasV.toFixed(2);
+      }
+
+      function tuneLaserToResonance() {
+        const metrics = Physics.evaluate(state);
+        setLaser(metrics.resEv);
+      }
+
+      function capturePng() {
+        const link = document.createElement('a');
+        link.download = `quantum-loom-03-picocavity-${state.gapNm.toFixed(2)}nm.png`;
+        link.href = dom.canvas.toDataURL('image/png');
+        link.click();
+      }
+
+      dom.sliderGap.addEventListener('input', (e) => setGap(parseFloat(e.target.value)));
+      dom.sliderLaser.addEventListener('input', (e) => setLaser(parseFloat(e.target.value)));
+      dom.sliderBias.addEventListener('input', (e) => setBias(parseFloat(e.target.value)));
+
+      dom.canvas.addEventListener('pointerdown', (e) => {
+        state.isDragging = true;
+        state.activePointerId = e.pointerId;
+        state.dragStartX = e.clientX;
+        state.dragStartY = e.clientY;
+        state.dragStartGap = state.gapNm;
+        state.dragStartOffsetX = state.tipOffsetX;
+        dom.canvas.classList.add('is-dragging');
+        dom.canvas.setPointerCapture(e.pointerId);
+      });
+
+      dom.canvas.addEventListener('pointermove', (e) => {
+        if (!state.isDragging || e.pointerId !== state.activePointerId) return;
+        const dy = e.clientY - state.dragStartY;
+        const dx = e.clientX - state.dragStartX;
+
+        const gapRange = CONFIG.gapMax - CONFIG.gapMin;
+        const pixelsForFullRange = Math.max(180, state.height * 0.42);
+        setGap(state.dragStartGap - (dy / pixelsForFullRange) * gapRange);
+
+        const maxOffset = Math.min(CONFIG.maxTipOffsetPx, state.width * 0.28);
+        state.tipOffsetX = clamp(state.dragStartOffsetX + dx * 0.75, -maxOffset, maxOffset);
+      });
+
+      function endDrag(e) {
+        if (!state.isDragging || e.pointerId !== state.activePointerId) return;
+        state.isDragging = false;
+        state.activePointerId = null;
+        dom.canvas.classList.remove('is-dragging');
+      }
+
+      dom.canvas.addEventListener('pointerup', endDrag);
+      dom.canvas.addEventListener('pointercancel', endDrag);
+
+      dom.canvas.addEventListener('dblclick', () => {
+        state.tipOffsetX = 0;
+      });
+
+      dom.canvas.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          setGap(state.gapNm + Math.sign(e.deltaY) * 0.04);
+        },
+        { passive: false }
+      );
+
+      dom.spectrumWrap.addEventListener('pointerdown', (e) => {
+        const rect = dom.spectrumWrap.getBoundingClientRect();
+        const padX = 8;
+        const norm = clamp((e.clientX - rect.left - padX) / (rect.width - padX * 2), 0, 1);
+        setLaser(CONFIG.laserMin + norm * (CONFIG.laserMax - CONFIG.laserMin));
+      });
+
+      dom.pulseBtn.addEventListener('click', triggerFemtosecondPulse);
+      dom.tuneBtn.addEventListener('click', tuneLaserToResonance);
+      dom.captureBtn.addEventListener('click', capturePng);
+
+      dom.molBtn.addEventListener('click', () => {
+        state.showMolecule = !state.showMolecule;
+        dom.molBtn.setAttribute('aria-pressed', String(state.showMolecule));
+      });
+
+      dom.fieldsBtn.addEventListener('click', () => {
+        state.showFieldLines = !state.showFieldLines;
+        dom.fieldsBtn.setAttribute('aria-pressed', String(state.showFieldLines));
+      });
+
+      dom.audioBtn.addEventListener('click', () => {
+        state.audioEnabled = !state.audioEnabled;
+        dom.audioBtn.setAttribute('aria-pressed', String(state.audioEnabled));
+        dom.audioBtn.textContent = state.audioEnabled ? 'Audio On' : 'Audio Off';
+        Synth.setEnabled(state.audioEnabled && !state.paused);
+      });
+
+      dom.pauseBtn.addEventListener('click', () => {
+        state.paused = !state.paused;
+        dom.pauseBtn.setAttribute('aria-pressed', String(state.paused));
+        dom.pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
+        if (state.audioEnabled) Synth.setEnabled(!state.paused);
+      });
+
+      const capGifBtn = document.getElementById('capture-gif-btn');
+      capGifBtn.addEventListener('click', () => {
+        window.QuantumCapture?.gif5s(dom.canvas, capGifBtn, `quantum-loom-03-${state.gapNm.toFixed(2)}nm`);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target && e.target.tagName === 'INPUT') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          triggerFemtosecondPulse();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setGap(state.gapNm + 0.04);
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setGap(state.gapNm - 0.04);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          state.tipOffsetX = clamp(state.tipOffsetX - 10, -CONFIG.maxTipOffsetPx, CONFIG.maxTipOffsetPx);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          state.tipOffsetX = clamp(state.tipOffsetX + 10, -CONFIG.maxTipOffsetPx, CONFIG.maxTipOffsetPx);
+        } else if (e.key === 'r' || e.key === 'R') {
+          tuneLaserToResonance();
+        } else if (e.key === 'm' || e.key === 'M') {
+          dom.molBtn.click();
+        } else if (e.key === 'f' || e.key === 'F') {
+          dom.fieldsBtn.click();
+        } else if (e.key === 'c' || e.key === 'C') {
+          capturePng();
+        } else if (e.key === 'g' || e.key === 'G') {
+          capGifBtn.click();
+        } else if (e.key === 'p' || e.key === 'P') {
+          dom.pauseBtn.click();
+        }
+      });
+
+      const stageObserver = new ResizeObserver(resizeStage);
+      stageObserver.observe(dom.stage);
+
+      const specObserver = new ResizeObserver(resizeSpectrum);
+      specObserver.observe(dom.spectrumWrap);
+
+      resizeStage();
+      resizeSpectrum();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
