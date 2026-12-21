@@ -1,7 +1,11 @@
-Quantum Loom is dual-licensed:
+Quantum Loom is dual-licensed by content type so that code is easy to reuse
+while visual renders and hardware documentation carry clear attribution:
 
-1. SOFTWARE & SHADERS (/web-shaders, /python-solvers)
-Licensed under the MIT License:
+================================================================================
+1. SOFTWARE, INTERACTIVE MODULES & SOLVERS — MIT License
+================================================================================
+Applies to all source code in this repository, including interactive browser
+modules (*.html, *.js) and Python simulation scripts (*.py).
 
 Copyright (c) 2026 Hanna Urbańska (HhWolfling)
 
@@ -23,11 +27,21 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
---------------------------------------------------------------------------------
+================================================================================
+2. VISUAL ASSETS & HARDWARE NOTES — CC BY 4.0
+================================================================================
+Applies to all bundled renders, figures, and hardware documentation in this
+repository, including *.png, *.gif, and piezo_bom.md (and any future assets or
+hardware notes added to Quantum Loom).
 
-2. VISUAL ASSETS & HARDWARE NOTES (/assets, /hardware-notes)
-Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
-You are free to share and adapt these renders and hardware notes for any purpose,
-provided you give appropriate credit to Hanna Urbańska (HhWolfling - project "Quantum Loom")
-Full license text: https://creativecommons.org/licenses/by/4.0/
+Licensed under the Creative Commons Attribution 4.0 International License
+(CC BY 4.0). You are free to share (copy and redistribute in any medium or
+format) and adapt (remix, transform, and build upon the material) for any
+purpose, even commercially, provided you give appropriate credit to:
 
+  Hanna Urbańska (HhWolfling) — "Quantum Loom"
+
+and indicate if changes were made.
+
+Full legal code: https://creativecommons.org/licenses/by/4.0/legalcode
+Human-readable summary: https://creativecommons.org/licenses/by/4.0/
