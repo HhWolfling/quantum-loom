@@ -1,4 +1,3 @@
-
 # Quantum Loom 🕸️✨
 
 > *Weaving wavefunctions, surface-state standing waves, plasmonic picocavities, and open-air tunneling hardware.*
